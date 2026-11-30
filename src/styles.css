@@ -289,7 +289,6 @@ p {
   flex: none;
   display: block;
   object-fit: contain;
-  border-radius: 10px;
 }
 .brand__name {
   color: inherit;
@@ -2147,7 +2146,6 @@ p {
   margin-top: 2px;
   display: block;
   object-fit: contain;
-  border-radius: 14px;
 }
 
 .cta__copy {
