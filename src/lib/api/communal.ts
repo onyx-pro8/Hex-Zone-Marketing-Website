@@ -96,6 +96,20 @@ export type CommunalJoinedMember = {
   lastSeen?: string | null;
 };
 
+export type CommunalJoinResult = {
+  communal_id: string;
+  already_joined: boolean;
+  welcome_message?: string | null;
+};
+
+export async function joinCommunalId(referenceId: string) {
+  const id = referenceId.trim().toUpperCase();
+  return request<CommunalJoinResult>({
+    method: "POST",
+    path: `/zones/communal-ids/${encodeURIComponent(id)}/join`,
+  });
+}
+
 export async function listMembersForCommunalId(referenceId: string) {
   const id = referenceId.trim().toUpperCase();
   return request<CommunalJoinedMember[]>({
