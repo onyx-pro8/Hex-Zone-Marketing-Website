@@ -40,6 +40,8 @@ export type AuthUser = {
   avatarUrl?: string | null;
   communal_id?: string | null;
   communalId?: string | null;
+  joined_communal_ids?: string[] | null;
+  joinedCommunalIds?: string[] | null;
   tier_level?: number | null;
   tierLevel?: number | null;
 };
