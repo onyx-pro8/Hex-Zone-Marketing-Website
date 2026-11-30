@@ -349,6 +349,8 @@ export function CommunityPage() {
 
   const meId = user?.id != null ? String(user.id) : null;
   const profileCommunalId = user?.communalId ?? user?.communal_id;
+  const profileJoinedIds = user?.joinedCommunalIds ?? user?.joined_communal_ids ?? [];
+  const [sessionJoinedIds, setSessionJoinedIds] = useState<string[]>([]);
   const communalOptions = useMemo(
     () => communalOptionsForUser(communalRows),
     [communalRows],
@@ -592,6 +594,9 @@ export function CommunityPage() {
       setError(result.error || "Could not join this community.");
       return;
     }
+    setSessionJoinedIds((current) =>
+      current.includes(communalId) ? current : [...current, communalId],
+    );
     await refreshUser();
     const joined = await listMembersForCommunalId(communalId);
     if (joined.data) setJoinedMembers(withLivePresence(joined.data));
@@ -622,9 +627,14 @@ export function CommunityPage() {
     meId != null &&
     ((registryMeta?.creator_id != null && String(registryMeta.creator_id) === meId) ||
       zones.some((zone) => zoneOwnerId(zone) === meId));
+  const joinedIds = new Set<string>(
+    [...profileJoinedIds, profileCommunalId ?? "", ...sessionJoinedIds]
+      .map((value) => normalizeCommunalId(value))
+      .filter(Boolean),
+  );
   const joinedHere =
     Boolean(communalId) &&
-    (normalizeCommunalId(profileCommunalId) === normalizeCommunalId(communalId) ||
+    (joinedIds.has(normalizeCommunalId(communalId)) ||
       people.some((person) => person.id === meId));
   const canJoin = Boolean(communalId) && !joinedHere && !createdHere;
   const heroLead = communalId

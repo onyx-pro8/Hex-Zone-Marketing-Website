@@ -109,6 +109,8 @@ export function normalizeUser(raw: AuthUser): AuthUser {
       (typeof raw.communal_id === "string" && raw.communal_id.trim()) ||
       (typeof raw.communalId === "string" && raw.communalId.trim()) ||
       null,
+    joinedCommunalIds: joinedCommunalIdsFrom(raw),
+    joined_communal_ids: joinedCommunalIdsFrom(raw),
     tierLevel:
       typeof raw.tierLevel === "number"
         ? raw.tierLevel
@@ -122,6 +124,20 @@ export function normalizeUser(raw: AuthUser): AuthUser {
           ? raw.tierLevel
           : null,
   };
+}
+
+function joinedCommunalIdsFrom(raw: AuthUser): string[] {
+  const source = raw.joinedCommunalIds ?? raw.joined_communal_ids;
+  const values = Array.isArray(source) ? source : [];
+  const ids = values
+    .map((value) => String(value ?? "").trim().toUpperCase())
+    .filter(Boolean);
+  const single =
+    (typeof raw.communalId === "string" && raw.communalId.trim()) ||
+    (typeof raw.communal_id === "string" && raw.communal_id.trim()) ||
+    "";
+  if (single) ids.push(single.toUpperCase());
+  return [...new Set(ids)];
 }
 
 function parseJwtExp(token: string): number | null {
