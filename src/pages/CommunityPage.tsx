@@ -618,11 +618,19 @@ export function CommunityPage() {
       : communalId
         ? communalId
         : "No Communal ID yet";
+  const createdHere =
+    meId != null &&
+    ((registryMeta?.creator_id != null && String(registryMeta.creator_id) === meId) ||
+      zones.some((zone) => zoneOwnerId(zone) === meId));
   const joinedHere =
     Boolean(communalId) &&
-    normalizeCommunalId(profileCommunalId) === normalizeCommunalId(communalId);
+    (normalizeCommunalId(profileCommunalId) === normalizeCommunalId(communalId) ||
+      people.some((person) => person.id === meId));
+  const canJoin = Boolean(communalId) && !joinedHere && !createdHere;
   const heroLead = communalId
-    ? "Creator and zones for this community. Join to receive the welcome."
+    ? canJoin
+      ? "Creator and zones for this community. Join to receive the welcome."
+      : "Creator and zones for this community."
     : catalogLoading
       ? "Communities you can browse and join."
       : "No communities are registered yet.";
@@ -652,7 +660,7 @@ export function CommunityPage() {
                 <span className="community-stat__label">Zones</span>
               </div>
             </div>
-            {communalId && !joinedHere ? (
+            {canJoin ? (
               <button
                 className="btn btn--outline"
                 type="button"
@@ -664,25 +672,23 @@ export function CommunityPage() {
             ) : null}
           </div>
         }
-        banner={
-          welcomeMessage ? (
-            <div className="community-welcome-bar" role="status">
-              <p>{welcomeMessage}</p>
-              <button
-                type="button"
-                className="community-welcome-bar__close"
-                aria-label="Dismiss welcome"
-                onClick={dismissWelcome}
-              >
-                <X size={18} />
-              </button>
-            </div>
-          ) : null
-        }
       />
 
       <section className="page-section page-section--tint" aria-label="Community workspace">
         <div className="container community-page">
+        {welcomeMessage ? (
+          <div className="community-welcome" role="status">
+            <p>{welcomeMessage}</p>
+            <button
+              type="button"
+              className="community-welcome__close"
+              aria-label="Dismiss welcome"
+              onClick={dismissWelcome}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        ) : null}
         {!communalId && (authLoading || loading) ? (
           <p className="community-page__status">Loading community…</p>
         ) : null}
