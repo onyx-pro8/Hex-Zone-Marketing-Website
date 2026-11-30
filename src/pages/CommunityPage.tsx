@@ -6,14 +6,17 @@ import {
   subscribeRealtimeStatus,
 } from "../lib/realtime";
 import { X } from "lucide-react";
-import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { CommunityMap } from "../components/CommunityMap";
 import { PageHero } from "../components/PageHero";
 import {
   joinCommunalId,
   listCommunalIds,
+  listCommunalIdsPublic,
   listMembersForCommunalId,
   listZonesForCommunalId,
+  previewCommunalId,
+  validateCommunalIdPublic,
   type CommunalIdRow,
   type CommunalJoinedMember,
   type CommunalZone,
@@ -24,9 +27,11 @@ import {
   type Member,
 } from "../lib/api/members";
 import {
+  focusTargetForZone,
   readZoneCenter,
   summarizeZone,
   zoneToMapShape,
+  type MapFocusTarget,
   type MapZoneShape,
 } from "../lib/zoneMap";
 import { toast } from "../lib/toast";
@@ -232,6 +237,19 @@ function buildCreatorInfo(
   };
 }
 
+function PresenceBadge({ online }: { online?: boolean }) {
+  const isOnline = online === true;
+  return (
+    <span
+      className={`community-presence${isOnline ? " is-online" : " is-offline"}`}
+      title={isOnline ? "Online" : "Offline"}
+    >
+      <span className="community-presence__dot" aria-hidden="true" />
+      {isOnline ? "Online" : "Offline"}
+    </span>
+  );
+}
+
 function withLivePresence<T extends { id: string; online?: boolean }>(rows: T[]): T[] {
   const snap = memberPresenceSnapshot();
   if (snap.size === 0) return rows;
@@ -346,6 +364,7 @@ export function CommunityPage() {
   const [socketOpen, setSocketOpen] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [joining, setJoining] = useState(false);
+  const [focus, setFocus] = useState<MapFocusTarget | null>(null);
 
   const meId = user?.id != null ? String(user.id) : null;
   const profileCommunalId = user?.communalId ?? user?.communal_id;
@@ -357,8 +376,33 @@ export function CommunityPage() {
   );
   const communalId = pickedCommunalId;
 
+  const signedIn = Boolean(token);
+
   useEffect(() => {
-    if (!token) return;
+    if (authLoading || token) return;
+    let cancelled = false;
+
+    async function loadPublicCatalog() {
+      setCatalogLoading(true);
+      setError("");
+      const communalRes = await listCommunalIdsPublic();
+      if (cancelled) return;
+      if (communalRes.error) setError(communalRes.error);
+      const rows = communalRes.data ?? [];
+      setCommunalRows(rows);
+      setNetworkMembers([]);
+      setPickedCommunalId((current) => chooseCommunalId(current, communalOptionsForUser(rows), null));
+      setCatalogLoading(false);
+    }
+
+    void loadPublicCatalog();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, token]);
+
+  useEffect(() => {
+    if (authLoading || !token) return;
     let cancelled = false;
 
     async function loadCatalog(isRefresh = false) {
@@ -389,10 +433,61 @@ export function CommunityPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [token, meId, profileCommunalId, socketEpoch]);
+  }, [authLoading, token, meId, profileCommunalId, socketEpoch]);
 
   useEffect(() => {
-    if (!token || !communalId) {
+    if (authLoading || token || !communalId) {
+      if (!authLoading && !token && !communalId) {
+        setZones([]);
+        setJoinedMembers([]);
+        setDetailLoading(false);
+      }
+      return;
+    }
+    let cancelled = false;
+
+    async function loadPreview() {
+      setDetailLoading(true);
+      setError("");
+      const result = await previewCommunalId(communalId!);
+      if (cancelled) return;
+      if (result.data) {
+        setZones(result.data.zones ?? []);
+        setJoinedMembers([]);
+      } else {
+        const validated = await validateCommunalIdPublic(communalId!);
+        if (cancelled) return;
+        const summaries = validated.data?.zones ?? [];
+        if (summaries.length > 0 || validated.data?.exists) {
+          setZones(
+            summaries.map((zone) => ({
+              id: zone.id,
+              zone_id: zone.zone_id,
+              name: zone.name,
+              type: zone.type,
+              owner_id: zone.owner_id,
+              owner_name: zone.owner_name,
+            })),
+          );
+          setJoinedMembers([]);
+        } else {
+          setError(result.error || validated.error || "Could not load this community.");
+          setZones([]);
+          setJoinedMembers([]);
+        }
+      }
+      setDetailLoading(false);
+    }
+
+    void loadPreview();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, token, communalId]);
+
+  useEffect(() => {
+    if (!token) return;
+    if (!communalId) {
       setZones([]);
       setJoinedMembers([]);
       setDetailLoading(false);
@@ -438,17 +533,19 @@ export function CommunityPage() {
   }, [token, communalId]);
 
   useEffect(() => {
+    if (!token) return;
     return subscribeRealtimeStatus((status) => {
       const open = status === "open";
       setSocketOpen(open);
       if (open) setSocketEpoch((n) => n + 1);
     });
-  }, []);
+  }, [token]);
 
   const communalIdRef = useRef(communalId);
   communalIdRef.current = communalId;
 
   useEffect(() => {
+    if (!token) return;
     return subscribeRealtimeMessages((raw) => {
       const welcome = parseMemberJoinWelcome(raw);
       if (welcome) {
@@ -484,7 +581,7 @@ export function CommunityPage() {
       setJoinedMembers(patch);
       setNetworkMembers(patch);
     });
-  }, [meId]);
+  }, [token, meId]);
 
   useEffect(() => {
     setWelcomeMessage(readStoredWelcome(meId, communalId));
@@ -565,10 +662,55 @@ export function CommunityPage() {
     return info;
   }, [registryMeta, networkMembers, zones, socketOpen, meId]);
 
+  const myAvatar = user?.avatar_url ?? user?.avatarUrl ?? null;
+  const mapMembers = useMemo(() => {
+    if (!signedIn) return [];
+    const avatarFor = (id: string, fallback?: string | null) =>
+      meId && id === meId && myAvatar ? myAvatar : (fallback ?? null);
+    const pins = people
+      .filter((person) => person.location)
+      .map((person) => ({
+        id: person.id,
+        name: person.name,
+        location: person.location,
+        online: person.online === true,
+        avatarUrl: avatarFor(person.id, person.avatarUrl),
+      }));
+    if (
+      creator?.id &&
+      creator.location &&
+      !pins.some((pin) => pin.id === creator.id)
+    ) {
+      pins.push({
+        id: creator.id,
+        name: creator.name,
+        location: creator.location,
+        online: creator.online === true,
+        avatarUrl: avatarFor(creator.id, creator.avatarUrl),
+      });
+    }
+    return pins;
+  }, [signedIn, people, creator, meId, myAvatar]);
+
+  function selectZone(zone: MapZoneShape) {
+    setFocus(focusTargetForZone(zone));
+  }
+
+  function selectPerson(person: CommunityPerson) {
+    if (!signedIn || !person.location) return;
+    setFocus({
+      kind: "point",
+      center: [person.location.latitude, person.location.longitude],
+      zoom: 15,
+      key: `user-${person.id}-${Date.now()}`,
+    });
+  }
+
   function selectCommunalId(nextId: string) {
     const id = normalizeCommunalId(nextId);
     if (!id || id === communalId) return;
     setPickedCommunalId(id);
+    setFocus(null);
     setZones([]);
     setJoinedMembers([]);
   }
@@ -612,10 +754,6 @@ export function CommunityPage() {
     }
   }
 
-  if (!authLoading && !token) {
-    return <Navigate to="/login?next=/community" replace />;
-  }
-
   const loading = catalogLoading || detailLoading;
   const heroTitle =
     catalogLoading && !communalId
@@ -638,11 +776,11 @@ export function CommunityPage() {
       people.some((person) => person.id === meId));
   const canJoin = Boolean(communalId) && !joinedHere && !createdHere;
   const heroLead = communalId
-    ? canJoin
-      ? "Creator and zones for this community. Join to receive the welcome."
+    ? signedIn && canJoin
+      ? "Creator, members, and zones for this community."
       : "Creator and zones for this community."
     : catalogLoading
-      ? "Communities you can browse and join."
+      ? "Communities you can look through."
       : "No communities are registered yet.";
 
   return (
@@ -661,16 +799,18 @@ export function CommunityPage() {
               />
             ) : null}
             <div className="community-page__stats" aria-label="Community stats">
-              <div className="community-stat">
-                <span className="community-stat__value">{people.length}</span>
-                <span className="community-stat__label">Joined users</span>
-              </div>
+              {signedIn ? (
+                <div className="community-stat">
+                  <span className="community-stat__value">{people.length}</span>
+                  <span className="community-stat__label">Joined users</span>
+                </div>
+              ) : null}
               <div className="community-stat">
                 <span className="community-stat__value">{mapZones.length}</span>
                 <span className="community-stat__label">Zones</span>
               </div>
             </div>
-            {canJoin ? (
+            {signedIn && canJoin ? (
               <button
                 className="btn btn--outline"
                 type="button"
@@ -715,61 +855,110 @@ export function CommunityPage() {
           </div>
           ) : null
         ) : (
-          <div className="community-lists">
-              {creator ? (
-                <section
-                  className="community-creator"
-                  aria-labelledby="community-creator-title"
-                >
-                  <div className="community-panel__head">
-                    <h2
-                      className="community-panel__title"
-                      id="community-creator-title"
-                    >
-                      Creator
-                    </h2>
-                    <span className="community-creator__badge">Owner</span>
-                  </div>
-                  <div className="community-list__item community-creator__item">
-                    <span className="community-list__name">{creator.name}</span>
-                  </div>
-                </section>
-              ) : null}
-
-              <section
-                className="community-panel"
-                aria-labelledby="community-zones-title"
-              >
-                <div className="community-panel__head">
-                  <h2 className="community-panel__title" id="community-zones-title">
+          <div className="community-workspace">
+            <div className="community-workspace__main">
+              <section className="community-workspace__map" aria-label="Communal map">
+                <CommunityMap zones={mapZones} members={mapMembers} focus={focus} />
+                <div className="community-map-legend" aria-hidden="true">
+                  <span className="community-map-legend__item community-map-legend__item--zone">
                     Zones
-                  </h2>
-                  <span className="community-panel__count">
-                    {mapZones.length}
                   </span>
+                  {signedIn ? (
+                    <>
+                      <span className="community-map-legend__item community-map-legend__item--user">
+                        Online
+                      </span>
+                      <span className="community-map-legend__item community-map-legend__item--offline">
+                        Offline
+                      </span>
+                    </>
+                  ) : null}
                 </div>
-                {mapZones.length === 0 ? (
-                  <p className="community-panel__empty">
-                    No zones attached to this Communal ID.
-                  </p>
-                ) : (
-                  <ul className="community-list" role="list">
-                    {mapZones.map((zone) => (
-                      <li key={zone.id}>
-                        <div className="community-list__item">
-                          <span className="community-list__name">
-                            {zone.name}
-                          </span>
-                          <span className="community-list__meta">
-                            {summarizeZone(zone.raw)}
-                            {zone.ownerName ? ` · ${zone.ownerName}` : ""}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </section>
+              <aside className="community-side" aria-label="Community lists">
+                {creator ? (
+                  <section className="community-creator" aria-labelledby="community-creator-title">
+                    <div className="community-panel__head">
+                      <h2 className="community-panel__title" id="community-creator-title">
+                        Creator
+                      </h2>
+                      <span className="community-creator__badge">Owner</span>
+                    </div>
+                    <div className="community-list__item community-creator__item">
+                      <span className="community-list__name">{creator.name}</span>
+                    </div>
+                  </section>
+                ) : null}
+                {signedIn ? (
+                <section className="community-panel" aria-labelledby="community-users-title">
+                  <div className="community-panel__head">
+                    <h2 className="community-panel__title" id="community-users-title">
+                      Joined users
+                    </h2>
+                    <span className="community-panel__count">{people.length}</span>
+                  </div>
+                  {people.length === 0 ? (
+                    <p className="community-panel__empty">
+                      No accounts have joined this Communal ID yet.
+                    </p>
+                  ) : (
+                    <ul className="community-list" role="list">
+                      {people.map((person) => (
+                        <li key={person.id}>
+                          <button
+                            type="button"
+                            className={`community-list__item${meId != null && person.id === meId ? " is-me" : ""}`}
+                            onClick={() => selectPerson(person)}
+                          >
+                            <span className="community-list__row">
+                              <span className="community-list__name">
+                                {person.name}
+                                {meId != null && person.id === meId ? (
+                                  <span className="community-list__you">You</span>
+                                ) : null}
+                              </span>
+                              <PresenceBadge online={person.online} />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                ) : null}
+                <section className="community-panel" aria-labelledby="community-zones-title">
+                  <div className="community-panel__head">
+                    <h2 className="community-panel__title" id="community-zones-title">
+                      Zones
+                    </h2>
+                    <span className="community-panel__count">{mapZones.length}</span>
+                  </div>
+                  {mapZones.length === 0 ? (
+                    <p className="community-panel__empty">
+                      No zones attached to this Communal ID.
+                    </p>
+                  ) : (
+                    <ul className="community-list" role="list">
+                      {mapZones.map((zone) => (
+                        <li key={zone.id}>
+                          <button
+                            type="button"
+                            className="community-list__item"
+                            onClick={() => selectZone(zone)}
+                          >
+                            <span className="community-list__name">{zone.name}</span>
+                            <span className="community-list__meta">
+                              {summarizeZone(zone.raw)}
+                              {zone.ownerName ? ` · ${zone.ownerName}` : ""}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </aside>
+            </div>
           </div>
         )}
         </div>

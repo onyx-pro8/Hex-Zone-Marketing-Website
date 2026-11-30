@@ -17,7 +17,14 @@ export type CommunalValidateResult = {
   display_name?: string | null;
   message?: string | null;
   exists?: boolean | null;
-  zones?: Array<{ id: number; name?: string; zone_id?: string }>;
+  zones?: Array<{
+    id: number;
+    name?: string;
+    zone_id?: string;
+    type?: string;
+    owner_id?: number;
+    owner_name?: string | null;
+  }>;
 };
 
 export type CommunalZone = {
@@ -38,6 +45,27 @@ export type CommunalZone = {
 };
 
 /** Public Communal IDs that already have zones (Individual signup). */
+export type CommunalPreview = {
+  reference_id: string;
+  creator_id?: number | null;
+  creator_name?: string | null;
+  creator_broadcast_name?: string | null;
+  network_id?: string;
+  zone_count?: number;
+  zones: CommunalZone[];
+  members: Array<{ id: string; name: string }>;
+};
+
+/** Zone shapes and creator name for visitors who are not signed in. */
+export async function previewCommunalId(referenceId: string) {
+  const id = referenceId.trim().toUpperCase();
+  return request<CommunalPreview>({
+    method: "GET",
+    path: `/zones/communal-ids/${encodeURIComponent(id)}/preview`,
+    auth: false,
+  });
+}
+
 export async function listCommunalIdsPublic() {
   return request<CommunalIdRow[]>({
     method: "GET",
