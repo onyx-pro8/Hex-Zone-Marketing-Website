@@ -365,7 +365,6 @@ export function CommunityPage() {
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [joining, setJoining] = useState(false);
   const [focus, setFocus] = useState<MapFocusTarget | null>(null);
-  const [membersKnown, setMembersKnown] = useState(false);
 
   const meId = user?.id != null ? String(user.id) : null;
   const profileCommunalId = user?.communalId ?? user?.communal_id;
@@ -454,14 +453,7 @@ export function CommunityPage() {
       if (cancelled) return;
       if (result.data) {
         setZones(result.data.zones ?? []);
-        setJoinedMembers(
-          (result.data.members ?? []).map((member) => ({
-            id: member.id,
-            name: member.name,
-            communal_id: communalId!,
-          })),
-        );
-        setMembersKnown(true);
+        setJoinedMembers([]);
       } else {
         const validated = await validateCommunalIdPublic(communalId!);
         if (cancelled) return;
@@ -478,12 +470,10 @@ export function CommunityPage() {
             })),
           );
           setJoinedMembers([]);
-          setMembersKnown(false);
         } else {
           setError(result.error || validated.error || "Could not load this community.");
           setZones([]);
           setJoinedMembers([]);
-          setMembersKnown(false);
         }
       }
       setDetailLoading(false);
@@ -528,7 +518,6 @@ export function CommunityPage() {
         if (!isRefresh) setJoinedMembers([]);
       } else {
         setJoinedMembers(withLivePresence(joinedRes.data ?? []));
-        setMembersKnown(true);
       }
       setDetailLoading(false);
     }
@@ -900,15 +889,13 @@ export function CommunityPage() {
                     </div>
                   </section>
                 ) : null}
-                {signedIn || membersKnown ? (
+                {signedIn ? (
                 <section className="community-panel" aria-labelledby="community-users-title">
                   <div className="community-panel__head">
                     <h2 className="community-panel__title" id="community-users-title">
                       Joined users
                     </h2>
-                    {signedIn ? (
-                      <span className="community-panel__count">{people.length}</span>
-                    ) : null}
+                    <span className="community-panel__count">{people.length}</span>
                   </div>
                   {people.length === 0 ? (
                     <p className="community-panel__empty">
@@ -918,27 +905,21 @@ export function CommunityPage() {
                     <ul className="community-list" role="list">
                       {people.map((person) => (
                         <li key={person.id}>
-                          {signedIn ? (
-                            <button
-                              type="button"
-                              className={`community-list__item${meId != null && person.id === meId ? " is-me" : ""}`}
-                              onClick={() => selectPerson(person)}
-                            >
-                              <span className="community-list__row">
-                                <span className="community-list__name">
-                                  {person.name}
-                                  {meId != null && person.id === meId ? (
-                                    <span className="community-list__you">You</span>
-                                  ) : null}
-                                </span>
-                                <PresenceBadge online={person.online} />
+                          <button
+                            type="button"
+                            className={`community-list__item${meId != null && person.id === meId ? " is-me" : ""}`}
+                            onClick={() => selectPerson(person)}
+                          >
+                            <span className="community-list__row">
+                              <span className="community-list__name">
+                                {person.name}
+                                {meId != null && person.id === meId ? (
+                                  <span className="community-list__you">You</span>
+                                ) : null}
                               </span>
-                            </button>
-                          ) : (
-                            <div className="community-list__item">
-                              <span className="community-list__name">{person.name}</span>
-                            </div>
-                          )}
+                              <PresenceBadge online={person.online} />
+                            </span>
+                          </button>
                         </li>
                       ))}
                     </ul>
