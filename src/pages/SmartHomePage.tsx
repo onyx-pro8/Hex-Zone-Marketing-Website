@@ -5,20 +5,20 @@ import { PageHero } from "../components/PageHero";
 
 const benefits = [
   {
-    title: "A home that stays in the picture",
-    text: "Tie your smart home to the neighbourhood it protects, so arrivals and access stay in sync.",
+    title: "Your Home. Your Neighbourhood. Always Connected",
+    text: "Connect your home to a safer, more aware neighbourhood. Stay informed about arrivals, access, and activity around your community, all working together to give your family greater peace of mind.",
   },
   {
-    title: "Device registration",
-    text: "Register hubs under your plan limits and manage which device is active for login sessions.",
+    title: "Connect Your Smart Home",
+    text: "Register your home with Safe Zone Patrol to manage remote access, receive important security alerts, and share relevant notifications with your neighbours to help keep your community safe.",
   },
   {
-    title: "Guest-ready access",
-    text: "Combine guest passes with hub context so visitors get the right entry without sharing keys.",
+    title: "Simple & Secure Guest Access",
+    text: "From visiting family and friends to utility workers and emergency responders, Safe Zone Patrol makes it easy for authorized visitors to access your community. Enjoy a simple, convenient, and secure way to manage non-resident access while keeping your neighbourhood protected.",
   },
   {
-    title: "Alerts that matter",
-    text: "Get notified when your home, your street, or a visitor needs a quick response.",
+    title: "Real-Time Alerts. Greater Peace of Mind",
+    text: "Stay informed with timely alerts about your home, neighbourhood activity, and visitor access, so you can respond when it matters most.",
   },
 ];
 
@@ -62,15 +62,21 @@ export function SmartHomePage() {
         lead="Connect your home, look after your family's devices, and keep everyday protection simple — with videos and guides."
       />
 
-      <section className="page-section page-section--tint" aria-labelledby="smart-benefits-title">
+      <section
+        className="page-section page-section--tint"
+        aria-labelledby="smart-benefits-title"
+      >
         <div className="container">
           <div className="section-head">
             <p className="eyebrow">Why smart home</p>
             <h2 className="section-title" id="smart-benefits-title">
-              Protection that fits your home network
+              Smarter protection. Stronger neighbourhood awareness.
             </h2>
             <p className="section-sub">
-              Built for families who want neighbourhood awareness without a cupboard full of hardware.
+              Stay connected to what matters most. Safe Zone Patrol brings
+              intelligent home monitoring and neighbourhood awareness together,
+              helping families feel safer and more informed without the need for
+              complicated installations or bulky hardware.
             </p>
           </div>
 
@@ -95,8 +101,8 @@ export function SmartHomePage() {
               Hub setup and device guides
             </h2>
             <p className="page-cta__text">
-              Channel videos play on the How it works page. Watch them there, or open the Safe Zone
-              Patrol channel on YouTube.
+              Channel videos play on the How it works page. Watch them there, or
+              open the Safe Zone Patrol channel on YouTube.
             </p>
           </div>
           <div className="page-cta__actions">
@@ -128,8 +134,9 @@ export function SmartHomePage() {
               Written guides for install and operations
             </h2>
             <p className="section-sub">
-              Downloadable PDFs and checklists will live here. Cards are wired for a file link —
-              add the PDF under <code className="doc-inline-code">public/docs</code> when ready.
+              Downloadable PDFs and checklists will live here. Cards are wired
+              for a file link — add the PDF under{" "}
+              <code className="doc-inline-code">public/docs</code> when ready.
             </p>
           </div>
 
@@ -143,12 +150,18 @@ export function SmartHomePage() {
         </div>
       </section>
 
-      <section className="page-section page-section--cta" aria-label="Next steps">
+      <section
+        className="page-section page-section--cta"
+        aria-label="Next steps"
+      >
         <div className="container page-cta">
           <div className="page-cta__copy">
-            <h2 className="page-cta__title">Need the full product walkthrough?</h2>
+            <h2 className="page-cta__title">
+              Need the full product walkthrough?
+            </h2>
             <p className="page-cta__text">
-              Review the how-it-works flow, or jump to pricing to match hub limits to your plan.
+              Review the how-it-works flow, or jump to pricing to match hub
+              limits to your plan.
             </p>
           </div>
           <div className="page-cta__actions">
