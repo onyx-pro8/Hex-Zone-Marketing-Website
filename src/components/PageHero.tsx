@@ -10,9 +10,7 @@ type PageHeroProps = {
 export function PageHero({ eyebrow, title, lead, aside }: PageHeroProps) {
   return (
     <section className="page-hero" aria-labelledby="page-hero-title">
-      <div
-        className={`container page-hero__inner page-hero__inner--split`}
-      >
+      <div className="container page-hero__inner page-hero__inner--split">
         <div className="page-hero__copy">
           <p className="page-hero__eyebrow">{eyebrow}</p>
           <h1 className="page-hero__title" id="page-hero-title">

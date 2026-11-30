@@ -5,11 +5,12 @@ import {
   subscribeRealtimeMessages,
   subscribeRealtimeStatus,
 } from "../lib/realtime";
-import { Link, Navigate } from "react-router-dom";
+import { X } from "lucide-react";
+import { Navigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
-import { CommunityMap } from "../components/CommunityMap";
 import { PageHero } from "../components/PageHero";
 import {
+  joinCommunalId,
   listCommunalIds,
   listMembersForCommunalId,
   listZonesForCommunalId,
@@ -23,13 +24,12 @@ import {
   type Member,
 } from "../lib/api/members";
 import {
-  focusTargetForZone,
   readZoneCenter,
   summarizeZone,
   zoneToMapShape,
-  type MapFocusTarget,
   type MapZoneShape,
 } from "../lib/zoneMap";
+import { toast } from "../lib/toast";
 
 type CommunityPerson = {
   id: string;
@@ -61,38 +61,46 @@ type CreatorInfo = {
   zoneNames: string[];
 };
 
-type Selection =
-  | { type: "user"; id: string }
-  | { type: "zone"; id: string }
-  | { type: "creator" }
-  | null;
-
 function normalizeCommunalId(value: string | null | undefined): string {
   return String(value ?? "").trim().toUpperCase();
 }
 
-/** IDs this account created, plus the one they joined on their profile. */
-function communalOptionsForUser(
-  rows: CommunalIdRow[],
-  userId: string | null,
-  profileId: string | null | undefined,
-): CommunalIdRow[] {
-  const joined = normalizeCommunalId(profileId);
+/** Every registered Communal ID. Joined and created IDs stay in the list with the rest. */
+function communalOptionsForUser(rows: CommunalIdRow[]): CommunalIdRow[] {
   const seen = new Set<string>();
   const options: CommunalIdRow[] = [];
   for (const row of rows) {
     const referenceId = normalizeCommunalId(row.reference_id);
     if (!referenceId || seen.has(referenceId)) continue;
-    const createdByUser =
-      userId != null &&
-      row.creator_id != null &&
-      String(row.creator_id) === userId;
-    if (!createdByUser && referenceId !== joined) continue;
     seen.add(referenceId);
     options.push({ ...row, reference_id: referenceId });
   }
   options.sort((a, b) => a.reference_id.localeCompare(b.reference_id));
   return options;
+}
+
+function welcomeStorageKey(userId: string, communalId: string): string {
+  return `szp-community-welcome:${userId}:${normalizeCommunalId(communalId)}`;
+}
+
+function readStoredWelcome(userId: string | null, communalId: string | null): string {
+  if (!userId || !communalId) return "";
+  try {
+    const stored = localStorage.getItem(welcomeStorageKey(userId, communalId));
+    if (!stored || stored === "dismissed") return "";
+    return stored;
+  } catch {
+    return "";
+  }
+}
+
+function welcomeWasDismissed(userId: string | null, communalId: string | null): boolean {
+  if (!userId || !communalId) return false;
+  try {
+    return localStorage.getItem(welcomeStorageKey(userId, communalId)) === "dismissed";
+  } catch {
+    return false;
+  }
 }
 
 function chooseCommunalId(
@@ -224,10 +232,6 @@ function buildCreatorInfo(
   };
 }
 
-function formatCoord(value: number): string {
-  return value.toFixed(5);
-}
-
 function withLivePresence<T extends { id: string; online?: boolean }>(rows: T[]): T[] {
   const snap = memberPresenceSnapshot();
   if (snap.size === 0) return rows;
@@ -326,21 +330,8 @@ function CommunalIdPicker({
   );
 }
 
-function PresenceBadge({ online }: { online?: boolean }) {
-  const isOnline = online === true;
-  return (
-    <span
-      className={`community-presence${isOnline ? " is-online" : " is-offline"}`}
-      title={isOnline ? "Online" : "Offline"}
-    >
-      <span className="community-presence__dot" aria-hidden="true" />
-      {isOnline ? "Online" : "Offline"}
-    </span>
-  );
-}
-
 export function CommunityPage() {
-  const { user, token, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading, refreshUser } = useAuth();
   const [communalRows, setCommunalRows] = useState<CommunalIdRow[]>([]);
   const [zones, setZones] = useState<CommunalZone[]>([]);
   const [joinedMembers, setJoinedMembers] = useState<CommunalJoinedMember[]>(
@@ -351,17 +342,16 @@ export function CommunityPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [pickedCommunalId, setPickedCommunalId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [selection, setSelection] = useState<Selection>(null);
-  const [focus, setFocus] = useState<MapFocusTarget | null>(null);
   const [socketEpoch, setSocketEpoch] = useState(0);
   const [socketOpen, setSocketOpen] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState("");
+  const [joining, setJoining] = useState(false);
 
   const meId = user?.id != null ? String(user.id) : null;
   const profileCommunalId = user?.communalId ?? user?.communal_id;
   const communalOptions = useMemo(
-    () => communalOptionsForUser(communalRows, meId, profileCommunalId),
-    [communalRows, meId, profileCommunalId],
+    () => communalOptionsForUser(communalRows),
+    [communalRows],
   );
   const communalId = pickedCommunalId;
 
@@ -384,7 +374,7 @@ export function CommunityPage() {
       setCommunalRows(rows);
       setNetworkMembers(withLivePresence(networkRes.data ?? []));
       setPickedCommunalId((current) =>
-        chooseCommunalId(current, communalOptionsForUser(rows, meId, profileCommunalId), profileCommunalId),
+        chooseCommunalId(current, communalOptionsForUser(rows), profileCommunalId),
       );
       setCatalogLoading(false);
     }
@@ -460,8 +450,17 @@ export function CommunityPage() {
     return subscribeRealtimeMessages((raw) => {
       const welcome = parseMemberJoinWelcome(raw);
       if (welcome) {
-        setWelcomeMessage(welcome);
         const id = communalIdRef.current;
+        if (!welcomeWasDismissed(meId, id)) {
+          if (meId && id) {
+            try {
+              localStorage.setItem(welcomeStorageKey(meId, id), welcome);
+            } catch {
+              /* ignore storage failures */
+            }
+          }
+          setWelcomeMessage(welcome);
+        }
         if (id) {
           void listMembersForCommunalId(id).then((result) => {
             if (result.data) setJoinedMembers(withLivePresence(result.data));
@@ -483,7 +482,11 @@ export function CommunityPage() {
       setJoinedMembers(patch);
       setNetworkMembers(patch);
     });
-  }, []);
+  }, [meId]);
+
+  useEffect(() => {
+    setWelcomeMessage(readStoredWelcome(meId, communalId));
+  }, [meId, communalId]);
 
   // Publish this browser's GPS so presence/location stay fresh while viewing.
   useEffect(() => {
@@ -560,94 +563,48 @@ export function CommunityPage() {
     return info;
   }, [registryMeta, networkMembers, zones, socketOpen, meId]);
 
-  const selectedPerson =
-    selection?.type === "user"
-      ? (people.find((p) => p.id === selection.id) ?? null)
-      : null;
-  const selectedZone =
-    selection?.type === "zone"
-      ? (mapZones.find((z) => z.id === selection.id) ?? null)
-      : null;
-  const creatorSelected = selection?.type === "creator";
-
-  const myAvatar = user?.avatar_url ?? user?.avatarUrl ?? null;
-
-  const mapMembers = useMemo(() => {
-    const avatarFor = (id: string, fallback?: string | null) =>
-      meId && id === meId && myAvatar ? myAvatar : (fallback ?? null);
-    const pins = people
-      .filter((p) => p.location)
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        location: p.location,
-        online: p.online === true,
-        avatarUrl: avatarFor(p.id, p.avatarUrl),
-        selected: selection?.type === "user" && selection.id === p.id,
-      }));
-    // Creator is not a "user", but still get a map pin when located.
-    if (
-      creator?.id &&
-      creator.location &&
-      !pins.some((pin) => pin.id === creator.id)
-    ) {
-      pins.push({
-        id: creator.id,
-        name: creator.name,
-        location: creator.location,
-        online: creator.online === true,
-        avatarUrl: avatarFor(creator.id, creator.avatarUrl),
-        selected: creatorSelected,
-      });
-    }
-    return pins;
-  }, [people, selection, creator, creatorSelected, meId, myAvatar]);
-
-  function focusPerson(
-    person: Pick<CommunityPerson, "id" | "location">,
-    keyPrefix: string,
-  ) {
-    if (person.location) {
-      setFocus({
-        kind: "point",
-        center: [person.location.latitude, person.location.longitude],
-        zoom: 15,
-        key: `${keyPrefix}-${person.id}-${Date.now()}`,
-      });
-      return;
-    }
-    const owned = mapZones.find((zone) => zoneOwnerId(zone.raw) === person.id);
-    if (owned) setFocus(focusTargetForZone(owned));
-  }
-
-  function selectUser(person: CommunityPerson) {
-    setSelection({ type: "user", id: person.id });
-    focusPerson(person, "user");
-  }
-
-  function selectCreator() {
-    if (!creator) return;
-    setSelection({ type: "creator" });
-    focusPerson(
-      { id: creator.id ?? "creator", location: creator.location },
-      "creator",
-    );
-  }
-
-  function selectZone(zone: MapZoneShape) {
-    setSelection({ type: "zone", id: zone.id });
-    setFocus(focusTargetForZone(zone));
-  }
-
   function selectCommunalId(nextId: string) {
     const id = normalizeCommunalId(nextId);
     if (!id || id === communalId) return;
     setPickedCommunalId(id);
-    setSelection(null);
-    setFocus(null);
     setZones([]);
     setJoinedMembers([]);
+  }
+
+  function dismissWelcome() {
+    if (meId && communalId) {
+      try {
+        localStorage.setItem(welcomeStorageKey(meId, communalId), "dismissed");
+      } catch {
+        /* ignore storage failures */
+      }
+    }
     setWelcomeMessage("");
+  }
+
+  async function joinCommunity() {
+    if (!communalId || joining) return;
+    setJoining(true);
+    setError("");
+    const result = await joinCommunalId(communalId);
+    setJoining(false);
+    if (result.error || !result.data) {
+      setError(result.error || "Could not join this community.");
+      return;
+    }
+    await refreshUser();
+    const joined = await listMembersForCommunalId(communalId);
+    if (joined.data) setJoinedMembers(withLivePresence(joined.data));
+    const welcome = (result.data.welcome_message || "").trim();
+    if (!result.data.already_joined && welcome && meId && !welcomeWasDismissed(meId, communalId)) {
+      try {
+        localStorage.setItem(welcomeStorageKey(meId, communalId), welcome);
+      } catch {
+        /* ignore storage failures */
+      }
+      setWelcomeMessage(welcome);
+      toast.success(welcome, { title: "Welcome", duration: 4500 });
+    }
   }
 
   if (!authLoading && !token) {
@@ -661,13 +618,22 @@ export function CommunityPage() {
       : communalId
         ? communalId
         : "No Communal ID yet";
+  const createdHere =
+    meId != null &&
+    ((registryMeta?.creator_id != null && String(registryMeta.creator_id) === meId) ||
+      zones.some((zone) => zoneOwnerId(zone) === meId));
+  const joinedHere =
+    Boolean(communalId) &&
+    (normalizeCommunalId(profileCommunalId) === normalizeCommunalId(communalId) ||
+      people.some((person) => person.id === meId));
+  const canJoin = Boolean(communalId) && !joinedHere && !createdHere;
   const heroLead = communalId
-    ? communalOptions.length > 1
-      ? "Choose a Communal ID to see its joined users and zones."
-      : "Joined users and zones for this Communal ID."
+    ? canJoin
+      ? "Creator and zones for this community. Join to receive the welcome."
+      : "Creator and zones for this community."
     : catalogLoading
-      ? "Joined users and zones for your Communal ID."
-      : "Join or create a Communal ID to see shared zones here.";
+      ? "Communities you can browse and join."
+      : "No communities are registered yet.";
 
   return (
     <main id="main">
@@ -694,6 +660,16 @@ export function CommunityPage() {
                 <span className="community-stat__label">Zones</span>
               </div>
             </div>
+            {canJoin ? (
+              <button
+                className="btn btn--outline"
+                type="button"
+                disabled={joining}
+                onClick={() => void joinCommunity()}
+              >
+                {joining ? "Joining…" : "Join community"}
+              </button>
+            ) : null}
           </div>
         }
       />
@@ -701,10 +677,19 @@ export function CommunityPage() {
       <section className="page-section page-section--tint" aria-label="Community workspace">
         <div className="container community-page">
         {welcomeMessage ? (
-          <p className="community-welcome" role="status">
-            {welcomeMessage}
-          </p>
-        ) : !communalId && (authLoading || loading) ? (
+          <div className="community-welcome" role="status">
+            <p>{welcomeMessage}</p>
+            <button
+              type="button"
+              className="community-welcome__close"
+              aria-label="Dismiss welcome"
+              onClick={dismissWelcome}
+            >
+              <X size={18} />
+            </button>
+          </div>
+        ) : null}
+        {!communalId && (authLoading || loading) ? (
           <p className="community-page__status">Loading community…</p>
         ) : null}
         {error ? (
@@ -716,56 +701,11 @@ export function CommunityPage() {
         {!communalId ? (
           !authLoading && !catalogLoading ? (
           <div className="community-empty">
-            <p>
-              You have not created or joined a Communal ID yet. Create one
-              from a primary zone in the app, or join one when you sign up.
-            </p>
-            <div className="community-empty__actions">
-              <Link className="btn btn--primary" to="/account">
-                Open user settings
-              </Link>
-              <Link className="btn btn--outline" to="/pricing">
-                View plans
-              </Link>
-            </div>
+            <p>No communities are available to join yet.</p>
           </div>
           ) : null
         ) : (
-          <div className="community-workspace">
-            <div className="community-workspace__main">
-            <section
-              className="community-workspace__map"
-              aria-label="Communal map"
-            >
-              <CommunityMap
-                zones={mapZones}
-                members={mapMembers}
-                focus={focus}
-                selectedZoneId={
-                  selection?.type === "zone" ? selection.id : null
-                }
-                selectedMemberId={
-                  selection?.type === "user"
-                    ? selection.id
-                    : creatorSelected && creator?.id
-                      ? creator.id
-                      : null
-                }
-              />
-              <div className="community-map-legend" aria-hidden="true">
-                <span className="community-map-legend__item community-map-legend__item--zone">
-                  Zones
-                </span>
-                <span className="community-map-legend__item community-map-legend__item--user">
-                  Online
-                </span>
-                <span className="community-map-legend__item community-map-legend__item--offline">
-                  Offline
-                </span>
-              </div>
-            </section>
-
-            <aside className="community-side" aria-label="Community lists">
+          <div className="community-lists">
               {creator ? (
                 <section
                   className="community-creator"
@@ -780,83 +720,11 @@ export function CommunityPage() {
                     </h2>
                     <span className="community-creator__badge">Owner</span>
                   </div>
-                  <button
-                    type="button"
-                    className={`community-list__item community-creator__item${creatorSelected ? " is-active" : ""}`}
-                    onClick={selectCreator}
-                  >
-                    <span className="community-list__row">
-                      <span className="community-list__name">{creator.name}</span>
-                      <PresenceBadge online={creator.online} />
-                    </span>
-                    <span className="community-list__meta">
-                      {[
-                        creator.networkId
-                          ? `Network ${creator.networkId}`
-                          : null,
-                        creator.location
-                          ? creator.locationKind === "live"
-                            ? "Live location"
-                            : "Near zone"
-                          : "No location",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </button>
+                  <div className="community-list__item community-creator__item">
+                    <span className="community-list__name">{creator.name}</span>
+                  </div>
                 </section>
               ) : null}
-
-              <section
-                className="community-panel"
-                aria-labelledby="community-users-title"
-              >
-                <div className="community-panel__head">
-                  <h2 className="community-panel__title" id="community-users-title">
-                    Joined users
-                  </h2>
-                  <span className="community-panel__count">{people.length}</span>
-                </div>
-                {people.length === 0 ? (
-                  <p className="community-panel__empty">
-                    No Individual accounts have joined this Communal ID yet.
-                  </p>
-                ) : (
-                  <ul className="community-list" role="list">
-                    {people.map((person) => {
-                      const active =
-                        selection?.type === "user" && selection.id === person.id;
-                      const isMe = meId != null && person.id === meId;
-                      return (
-                        <li key={person.id}>
-                          <button
-                            type="button"
-                            className={`community-list__item${active ? " is-active" : ""}${isMe ? " is-me" : ""}`}
-                            onClick={() => selectUser(person)}
-                          >
-                            <span className="community-list__row">
-                              <span className="community-list__name">
-                                {person.name}
-                                {isMe ? (
-                                  <span className="community-list__you">You</span>
-                                ) : null}
-                              </span>
-                              <PresenceBadge online={person.online} />
-                            </span>
-                            <span className="community-list__meta">
-                              {person.location
-                                ? person.locationKind === "live"
-                                  ? "Live location"
-                                  : "Near zone"
-                                : "No location"}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
 
               <section
                 className="community-panel"
@@ -876,207 +744,22 @@ export function CommunityPage() {
                   </p>
                 ) : (
                   <ul className="community-list" role="list">
-                    {mapZones.map((zone) => {
-                      const active =
-                        selection?.type === "zone" && selection.id === zone.id;
-                      return (
-                        <li key={zone.id}>
-                          <button
-                            type="button"
-                            className={`community-list__item${active ? " is-active" : ""}`}
-                            onClick={() => selectZone(zone)}
-                          >
-                            <span className="community-list__name">
-                              {zone.name}
-                            </span>
-                            <span className="community-list__meta">
-                              {summarizeZone(zone.raw)}
-                              {zone.ownerName ? ` · ${zone.ownerName}` : ""}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
+                    {mapZones.map((zone) => (
+                      <li key={zone.id}>
+                        <div className="community-list__item">
+                          <span className="community-list__name">
+                            {zone.name}
+                          </span>
+                          <span className="community-list__meta">
+                            {summarizeZone(zone.raw)}
+                            {zone.ownerName ? ` · ${zone.ownerName}` : ""}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
                   </ul>
                 )}
               </section>
-            </aside>
-            </div>
-
-            <section
-              className="community-detail community-detail--full"
-              aria-labelledby="community-detail-title"
-            >
-              <h2 className="community-detail__title" id="community-detail-title">
-                Details
-              </h2>
-              {!selectedPerson && !selectedZone && !creatorSelected ? (
-                <p className="community-panel__empty">
-                  Select the creator, a joined user, or a zone to see details
-                  and jump there on the map.
-                </p>
-              ) : null}
-
-              {creatorSelected && creator ? (
-                <dl className="community-detail__grid">
-                  <div>
-                    <dt>Role</dt>
-                    <dd>Communal ID creator</dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>
-                      <PresenceBadge online={creator.online} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Name</dt>
-                    <dd>{creator.name}</dd>
-                  </div>
-                  {creator.networkId ? (
-                    <div>
-                      <dt>Network ID</dt>
-                      <dd>{creator.networkId}</dd>
-                    </div>
-                  ) : null}
-                  {creator.createdAt ? (
-                    <div>
-                      <dt>Created</dt>
-                      <dd>{creator.createdAt}</dd>
-                    </div>
-                  ) : null}
-                  {creator.email ? (
-                    <div>
-                      <dt>Email</dt>
-                      <dd>{creator.email}</dd>
-                    </div>
-                  ) : null}
-                  {creator.address ? (
-                    <div>
-                      <dt>Address</dt>
-                      <dd>{creator.address}</dd>
-                    </div>
-                  ) : null}
-                  <div>
-                    <dt>Location</dt>
-                    <dd>
-                      {creator.location
-                        ? `${formatCoord(creator.location.latitude)}, ${formatCoord(creator.location.longitude)}${creator.locationKind === "zone" ? " (zone area)" : ""}`
-                        : "Unavailable"}
-                    </dd>
-                  </div>
-                  {creator.zoneNames.length > 0 ? (
-                    <div>
-                      <dt>Zones</dt>
-                      <dd>{creator.zoneNames.join(", ")}</dd>
-                    </div>
-                  ) : null}
-                </dl>
-              ) : null}
-
-              {selectedPerson ? (
-                <dl className="community-detail__grid">
-                  <div>
-                    <dt>Role</dt>
-                    <dd>Joined user</dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>
-                      <PresenceBadge online={selectedPerson.online} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Name</dt>
-                    <dd>
-                      {selectedPerson.name}
-                      {meId != null && selectedPerson.id === meId
-                        ? " (you)"
-                        : ""}
-                    </dd>
-                  </div>
-                  {selectedPerson.email ? (
-                    <div>
-                      <dt>Email</dt>
-                      <dd>{selectedPerson.email}</dd>
-                    </div>
-                  ) : null}
-                  {selectedPerson.role ? (
-                    <div>
-                      <dt>Account role</dt>
-                      <dd>{selectedPerson.role}</dd>
-                    </div>
-                  ) : null}
-                  {selectedPerson.address ? (
-                    <div>
-                      <dt>Address</dt>
-                      <dd>{selectedPerson.address}</dd>
-                    </div>
-                  ) : null}
-                  <div>
-                    <dt>Location</dt>
-                    <dd>
-                      {selectedPerson.location
-                        ? `${formatCoord(selectedPerson.location.latitude)}, ${formatCoord(selectedPerson.location.longitude)}${selectedPerson.locationKind === "zone" ? " (zone area)" : ""}`
-                        : "Unavailable"}
-                    </dd>
-                  </div>
-                  {selectedPerson.zoneNames.length > 0 ? (
-                    <div>
-                      <dt>Zones</dt>
-                      <dd>{selectedPerson.zoneNames.join(", ")}</dd>
-                    </div>
-                  ) : null}
-                  {selectedPerson.lastSeen ? (
-                    <div>
-                      <dt>Last seen</dt>
-                      <dd>{selectedPerson.lastSeen}</dd>
-                    </div>
-                  ) : null}
-                </dl>
-              ) : null}
-
-              {selectedZone ? (
-                <dl className="community-detail__grid">
-                  <div>
-                    <dt>Name</dt>
-                    <dd>{selectedZone.name}</dd>
-                  </div>
-                  <div>
-                    <dt>Type</dt>
-                    <dd>{selectedZone.typeLabel}</dd>
-                  </div>
-                  <div>
-                    <dt>Summary</dt>
-                    <dd>{summarizeZone(selectedZone.raw)}</dd>
-                  </div>
-                  {selectedZone.ownerName ? (
-                    <div>
-                      <dt>Owner</dt>
-                      <dd>{selectedZone.ownerName}</dd>
-                    </div>
-                  ) : null}
-                  {selectedZone.marker ? (
-                    <div>
-                      <dt>Map center</dt>
-                      <dd>
-                        {formatCoord(selectedZone.marker[0])},{" "}
-                        {formatCoord(selectedZone.marker[1])}
-                      </dd>
-                    </div>
-                  ) : null}
-                  <div>
-                    <dt>Shapes</dt>
-                    <dd>
-                      {selectedZone.rings.length} polygon
-                      {selectedZone.rings.length === 1 ? "" : "s"},{" "}
-                      {selectedZone.circles.length} circle
-                      {selectedZone.circles.length === 1 ? "" : "s"}
-                    </dd>
-                  </div>
-                </dl>
-              ) : null}
-            </section>
           </div>
         )}
         </div>
