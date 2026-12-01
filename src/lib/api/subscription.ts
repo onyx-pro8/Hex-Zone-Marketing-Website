@@ -83,9 +83,36 @@ export async function getSubscriptionOverview(): Promise<
   });
 }
 
+export type CheckoutVerification = {
+  email: string;
+  expires_in_seconds: number;
+  resend_after_seconds: number;
+  sent: boolean;
+  delivery: string;
+};
+
+export async function startCheckoutVerification(): Promise<
+  ApiResult<CheckoutVerification>
+> {
+  return request({
+    method: "POST",
+    path: "/subscription/checkout/verification",
+  });
+}
+
+export async function resendCheckoutVerification(): Promise<
+  ApiResult<CheckoutVerification>
+> {
+  return request({
+    method: "POST",
+    path: "/subscription/checkout/verification/resend",
+  });
+}
+
 export async function createSubscriptionCheckout(payload: {
   plan_key: string;
   billing_interval?: "monthly" | "annual";
+  verification_code: string;
 }): Promise<
   ApiResult<{
     checkout_url: string;
@@ -101,6 +128,7 @@ export async function createSubscriptionCheckout(payload: {
     body: {
       plan_key: payload.plan_key,
       billing_interval: payload.billing_interval ?? "monthly",
+      verification_code: payload.verification_code,
       success_url: urls.success_url,
       cancel_url: urls.cancel_url,
     },
