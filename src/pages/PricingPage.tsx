@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ClipboardEvent, FormEvent, KeyboardEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { PageHero } from "../components/PageHero";
@@ -17,8 +18,18 @@ import {
   createBillingPortalSession,
   createSubscriptionCheckout,
   getSubscriptionOverview,
+  resendCheckoutVerification,
+  startCheckoutVerification,
   type SubscriptionOverview,
 } from "../lib/api";
+
+const CODE_LENGTH = 4;
+
+function formatCountdown(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 function pricingIdForPlanKey(planKey: string): string | null {
   switch (planKey) {
@@ -56,6 +67,17 @@ export function PricingPage() {
     tone: "ok" | "warn" | "error";
     text: string;
   } | null>(null);
+  const [verifyPlan, setVerifyPlan] = useState<{
+    planKey: string;
+    interval: BillingInterval;
+    email: string;
+  } | null>(null);
+  const [digits, setDigits] = useState<string[]>(() => Array(CODE_LENGTH).fill(""));
+  const [verifyError, setVerifyError] = useState("");
+  const [verifyNotice, setVerifyNotice] = useState("");
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   const signedIn = Boolean(token && user);
   const highlightedPlanId = searchParams.get("plan");
@@ -158,6 +180,14 @@ export function PricingPage() {
     };
   }, [searchParams, setSearchParams, token, refreshUser, loadOverview]);
 
+  useEffect(() => {
+    if (!verifyPlan) return;
+    const timer = window.setInterval(() => {
+      setResendIn((current) => (current > 0 ? current - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [verifyPlan]);
+
   const currentPlanKey = overview?.plan?.plan_key || "";
   const currentPricingId = useMemo(
     () => (currentPlanKey ? pricingIdForPlanKey(currentPlanKey) : null),
@@ -200,12 +230,80 @@ export function PricingPage() {
 
     setBusyPlanKey(planId);
     setBanner(null);
-    const result = await createSubscriptionCheckout({
-      plan_key: planKey,
-      billing_interval: interval,
-    });
+    const result = await startCheckoutVerification();
     setBusyPlanKey(null);
+    if (result.error || !result.data) {
+      setBanner({
+        tone: "error",
+        text: result.error || "Could not send the verification email.",
+      });
+      return;
+    }
+    setDigits(Array(CODE_LENGTH).fill(""));
+    setVerifyError("");
+    setResendIn(result.data.resend_after_seconds || 0);
+    if (result.data.delivery === "logged") {
+      setVerifyNotice(
+        "Email delivery is not configured. The code was written to the server log.",
+      );
+    } else if (!result.data.sent && result.data.delivery === "cooldown") {
+      setVerifyNotice(`A code was already sent to ${result.data.email}.`);
+    } else if (!result.data.sent) {
+      setVerifyNotice("");
+      setVerifyError("Could not send the verification email. Use resend to try again.");
+    } else {
+      setVerifyNotice(`We sent a 4-digit code to ${result.data.email}.`);
+    }
+    setVerifyPlan({
+      planKey,
+      interval,
+      email: result.data.email || user?.email || "",
+    });
+  }
 
+  function closeVerify() {
+    if (verifyBusy) return;
+    setVerifyPlan(null);
+    setVerifyError("");
+    setVerifyNotice("");
+  }
+
+  function applyDigits(raw: string, startIndex: number) {
+    const chars = raw.replace(/\D/g, "").slice(0, CODE_LENGTH - startIndex).split("");
+    if (chars.length === 0) {
+      setDigits((current) => {
+        const next = [...current];
+        next[startIndex] = "";
+        return next;
+      });
+      return;
+    }
+    setDigits((current) => {
+      const next = [...current];
+      chars.forEach((char, offset) => {
+        next[startIndex + offset] = char;
+      });
+      return next;
+    });
+    const focusAt = Math.min(startIndex + chars.length, CODE_LENGTH - 1);
+    digitRefs.current[focusAt]?.focus();
+  }
+
+  async function confirmVerify(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!verifyPlan) return;
+    const code = digits.join("");
+    if (code.length < CODE_LENGTH) {
+      setVerifyError("Enter the 4-digit code from your email.");
+      return;
+    }
+    setVerifyBusy(true);
+    setVerifyError("");
+    const result = await createSubscriptionCheckout({
+      plan_key: verifyPlan.planKey,
+      billing_interval: verifyPlan.interval,
+      verification_code: code,
+    });
     const checkoutUrl =
       result.data &&
       typeof result.data === "object" &&
@@ -214,19 +312,37 @@ export function PricingPage() {
             (result.data as { checkout_url?: string }).checkout_url || "",
           ).trim()
         : "";
-
     if (result.error || !checkoutUrl) {
-      setBanner({
-        tone: "error",
-        text:
-          result.error ||
+      setVerifyBusy(false);
+      setVerifyError(
+        result.error ||
           (overview && !overview.stripe_configured
             ? "Stripe is not configured on the server yet."
             : "Could not start Stripe Checkout."),
-      });
+      );
       return;
     }
     window.location.assign(checkoutUrl);
+  }
+
+  async function resendVerifyCode() {
+    if (!verifyPlan || verifyBusy || resendIn > 0) return;
+    setVerifyBusy(true);
+    setVerifyError("");
+    const result = await resendCheckoutVerification();
+    setVerifyBusy(false);
+    if (result.error || !result.data) {
+      setVerifyError(result.error || "Could not resend the code.");
+      return;
+    }
+    setResendIn(result.data.resend_after_seconds || 0);
+    if (result.data.delivery === "logged") {
+      setVerifyNotice("Email delivery is not configured. The new code was written to the server log.");
+    } else if (!result.data.sent && result.data.delivery !== "cooldown") {
+      setVerifyError("Could not send the verification email. Try again in a moment.");
+    } else if (result.data.sent) {
+      setVerifyNotice(`We sent a new code to ${result.data.email}.`);
+    }
   }
 
   async function openPortal() {
@@ -456,7 +572,7 @@ export function PricingPage() {
                           onClick={() => void startCheckout(plan.id)}
                         >
                           {busy
-                            ? "Redirecting…"
+                            ? "Sending code…"
                             : isCurrent
                               ? "Current plan"
                               : signedIn && isSystemAccount
@@ -498,6 +614,88 @@ export function PricingPage() {
           </div>
         </div>
       </section>
+
+      {verifyPlan ? (
+        <div
+          className="zone-detail-modal"
+          role="presentation"
+          onClick={closeVerify}
+        >
+          <div
+            className="checkout-verify"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkout-verify-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="checkout-verify__head">
+              <div>
+                <h2 className="checkout-verify__title" id="checkout-verify-title">
+                  Verify your email
+                </h2>
+                <p className="checkout-verify__lead">
+                  Enter the 4-digit code sent to <strong>{verifyPlan.email}</strong>{" "}
+                  before continuing to payment.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="checkout-verify__close"
+                aria-label="Close"
+                onClick={closeVerify}
+              >
+                ×
+              </button>
+            </div>
+            <form className="auth-form" onSubmit={(event) => void confirmVerify(event)} noValidate>
+              <div className="auth-code" role="group" aria-label="4-digit verification code">
+                {digits.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={(node) => {
+                      digitRefs.current[index] = node;
+                    }}
+                    className="auth-code__digit"
+                    inputMode="numeric"
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    aria-label={`Digit ${index + 1} of ${CODE_LENGTH}`}
+                    value={digit}
+                    onChange={(event) => applyDigits(event.target.value, index)}
+                    onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+                      if (event.key === "Backspace" && !digits[index] && index > 0) {
+                        digitRefs.current[index - 1]?.focus();
+                      }
+                    }}
+                    onPaste={(event: ClipboardEvent<HTMLInputElement>) => {
+                      const text = event.clipboardData.getData("text");
+                      if (!/\d/.test(text)) return;
+                      event.preventDefault();
+                      applyDigits(text, 0);
+                    }}
+                  />
+                ))}
+              </div>
+              {verifyNotice ? <p className="auth-status is-ok">{verifyNotice}</p> : null}
+              {verifyError ? (
+                <p className="auth-error" role="alert">
+                  {verifyError}
+                </p>
+              ) : null}
+              <button className="btn btn--primary auth-submit" type="submit" disabled={verifyBusy}>
+                {verifyBusy ? "Opening Stripe…" : "Continue to Stripe"}
+              </button>
+              <button
+                className="auth-reveal auth-code__resend"
+                type="button"
+                disabled={verifyBusy || resendIn > 0}
+                onClick={() => void resendVerifyCode()}
+              >
+                {resendIn > 0 ? `Resend code in ${formatCountdown(resendIn)}` : "Resend code"}
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

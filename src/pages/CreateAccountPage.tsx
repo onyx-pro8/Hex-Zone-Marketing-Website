@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type 
 function generateZoneId(): string {
   return `Network-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 }
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AddressAutocompleteInput } from "../components/AddressAutocompleteInput";
 import { AuthSplit } from "../components/AuthSplit";
 import {
@@ -23,8 +23,14 @@ function formatCountdown(seconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+function communalFromSearch(params: URLSearchParams): string {
+  return String(params.get("communal") ?? "").trim().toUpperCase();
+}
+
 export function CreateAccountPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const presetCommunal = communalFromSearch(searchParams);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -34,7 +40,8 @@ export function CreateAccountPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [address, setAddress] = useState("");
   const [zoneId, setZoneId] = useState(() => generateZoneId());
-  const [communalId, setCommunalId] = useState("");
+  const [communalId, setCommunalId] = useState(presetCommunal);
+  const [communalLocked] = useState(Boolean(presetCommunal));
   const [communalValidated, setCommunalValidated] = useState(false);
   const [communalRows, setCommunalRows] = useState<CommunalIdRow[]>([]);
   const [communalStatus, setCommunalStatus] = useState("");
@@ -58,6 +65,29 @@ export function CreateAccountPage() {
   useEffect(() => {
     if (step === "verify") digitRefs.current[0]?.focus();
   }, [step]);
+
+  useEffect(() => {
+    if (!presetCommunal) return;
+    void validateCommunalIdPublic(presetCommunal).then((result) => {
+      if (result.error || !result.data?.valid) {
+        setCommunalValidated(false);
+        setCommunalStatus(
+          result.error ||
+            result.data?.message ||
+            "Communal ID not found or has no zones yet.",
+        );
+        return;
+      }
+      setCommunalId(presetCommunal);
+      setCommunalValidated(true);
+      const count = result.data.zones?.length ?? 0;
+      setCommunalStatus(
+        count > 0
+          ? `Selected neighbourhood — ${count} zone(s) will become your primary.`
+          : "Selected neighbourhood.",
+      );
+    });
+  }, [presetCommunal]);
 
   useEffect(() => {
     let cancelled = false;
@@ -444,33 +474,40 @@ export function CreateAccountPage() {
         <div className="auth-field">
           <label className="auth-label" htmlFor="reg-communal">
             Communal ID{" "}
-            <span className="auth-optional">(optional)</span>
+            {communalLocked ? null : (
+              <span className="auth-optional">(optional)</span>
+            )}
           </label>
           <p className="auth-hint">
-            Optional. If you choose one with zones, those become your primary.
-            Skip it to create with no primary — secondary zones only.
+            {communalLocked
+              ? "This neighbourhood was selected on the community page."
+              : "Optional. If you choose one with zones, those become your primary. Skip it to create with no primary — secondary zones only."}
           </p>
           <div className="auth-input-row">
             <input
               id="reg-communal"
               className="auth-input"
-              list="communal-id-options"
+              list={communalLocked ? undefined : "communal-id-options"}
               value={communalId}
+              readOnly={communalLocked}
               onChange={(e) => {
+                if (communalLocked) return;
                 setCommunalId(e.target.value.toUpperCase());
                 setCommunalValidated(false);
                 setCommunalStatus("");
               }}
               placeholder="COMM-… or leave blank"
             />
-            <button
-              className="auth-reveal"
-              type="button"
-              disabled={communalBusy}
-              onClick={() => void validateCommunal()}
-            >
-              {communalBusy ? "…" : "Validate"}
-            </button>
+            {communalLocked ? null : (
+              <button
+                className="auth-reveal"
+                type="button"
+                disabled={communalBusy}
+                onClick={() => void validateCommunal()}
+              >
+                {communalBusy ? "…" : "Validate"}
+              </button>
+            )}
           </div>
           <datalist id="communal-id-options">
             {communalRows.map((row) => (
