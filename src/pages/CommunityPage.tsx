@@ -6,6 +6,7 @@ import {
   subscribeRealtimeStatus,
 } from "../lib/realtime";
 import { X } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { CommunityMap } from "../components/CommunityMap";
 import { PageHero } from "../components/PageHero";
@@ -819,6 +820,14 @@ export function CommunityPage() {
               >
                 {joining ? "Joining…" : "Join community"}
               </button>
+            ) : null}
+            {!signedIn && communalId ? (
+              <Link
+                className="btn btn--outline"
+                to={`/register?communal=${encodeURIComponent(communalId)}`}
+              >
+                Create free account & Join Community
+              </Link>
             ) : null}
           </div>
         }
