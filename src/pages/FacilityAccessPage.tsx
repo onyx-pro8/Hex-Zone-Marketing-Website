@@ -3,7 +3,6 @@ import { PageCta } from "../components/PageCta";
 import { PageHero } from "../components/PageHero";
 import {
   CheckList,
-  HeroMedia,
   InfoTable,
   SectionHead,
   StepGrid,
@@ -100,14 +99,6 @@ export function FacilityAccessPage() {
         eyebrow="Facility Access"
         title="Property access made easier, smarter and more flexible"
         lead="Guest Passes, QR Access Codes, Public Access Keys and Universal Access Keys give property managers precise control over who can enter — and when."
-        aside={
-          <HeroMedia
-            src="/assets/feature-facility.webp?v=4"
-            alt="Modern office building with a landscaped entrance"
-            width={1280}
-            height={720}
-          />
-        }
       />
 
       <section className="page-section page-section--tint" aria-labelledby="facility-overview-title">

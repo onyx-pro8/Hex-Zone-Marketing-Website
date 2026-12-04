@@ -3,7 +3,6 @@ import { PageCta } from "../components/PageCta";
 import { PageHero } from "../components/PageHero";
 import {
   CheckList,
-  HeroMedia,
   InfoTable,
   MediaSplit,
   SectionHead,
@@ -96,14 +95,6 @@ export function DeliveryLogisticsPage() {
         eyebrow="Delivery & Logistics"
         title="Your neighbourhood. Your marketplace. Your opportunity."
         lead="Safe Zone Patrol and Need-it-Fresh bring together a neighbourhood marketplace, multi-driver delivery and community access — connecting residents, local vendors, delivery drivers and storage providers."
-        aside={
-          <HeroMedia
-            src="/assets/feature-delivery.webp?v=4"
-            alt="White delivery van parked on a residential street"
-            width={1280}
-            height={720}
-          />
-        }
       />
 
       <section className="page-section page-section--tint" aria-labelledby="delivery-intro-title">

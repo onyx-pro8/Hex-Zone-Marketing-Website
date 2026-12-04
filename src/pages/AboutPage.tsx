@@ -1,7 +1,7 @@
 import { Icon } from "../components/Icon";
 import { PageCta } from "../components/PageCta";
 import { PageHero } from "../components/PageHero";
-import { HeroMedia, InfoTable, SectionHead, Statement } from "../components/SolutionBlocks";
+import { InfoTable, SectionHead, Statement } from "../components/SolutionBlocks";
 
 const statements = [
   {
@@ -87,14 +87,6 @@ export function AboutPage() {
         eyebrow="About us"
         title="About Safe Zone Patrol"
         lead="Your Safety. Our Priority. We help families and neighbours look out for each other — connecting the people and places that matter, on the web and on your phone."
-        aside={
-          <HeroMedia
-            src="/assets/hero-city.webp"
-            alt="Illustrated neighbourhood map with safe zones, alerts and connected homes"
-            width={1536}
-            height={844}
-          />
-        }
       />
 
       <section className="page-section page-section--tint" aria-labelledby="about-intro-title">

@@ -4,7 +4,6 @@ import { PageHero } from "../components/PageHero";
 import {
   AlertTypeGrid,
   CheckList,
-  HeroMedia,
   SectionHead,
   StepGrid,
   Statement,
@@ -150,14 +149,6 @@ export function DeveloperReadyPage() {
         eyebrow="Developer Ready"
         title="Bring neighbourhood safety into your application"
         lead="Safe Zone Patrol APIs let you add emergency alerts, private messaging, public announcements and marketplace listings to your own software — without building the infrastructure from scratch."
-        aside={
-          <HeroMedia
-            src="/assets/feature-developer.webp?v=4"
-            alt="Developer at a desk with live map dashboards on screen"
-            width={1280}
-            height={720}
-          />
-        }
       />
 
       <section className="page-section page-section--tint" aria-labelledby="dev-overview-title">

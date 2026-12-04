@@ -4,7 +4,6 @@ import { PageHero } from "../components/PageHero";
 import {
   AlertTypeGrid,
   CheckList,
-  HeroMedia,
   InfoTable,
   SectionHead,
   StepGrid,
@@ -113,14 +112,6 @@ export function SecurityPatrolsPage() {
         eyebrow="Security & Patrols"
         title="Monitor what matters. Welcome with confidence."
         lead="Choose the places you want to watch, receive only the alerts that come from them, and welcome guests and deliveries without the usual hassle."
-        aside={
-          <HeroMedia
-            src="/assets/feature-security.webp?v=4"
-            alt="Security officer on patrol outside an office campus"
-            width={1280}
-            height={720}
-          />
-        }
       />
 
       <section className="page-section page-section--tint" aria-labelledby="patrol-overview-title">

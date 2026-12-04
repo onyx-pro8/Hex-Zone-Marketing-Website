@@ -4,7 +4,6 @@ import { PageHero } from "../components/PageHero";
 import {
   AlertTypeGrid,
   CheckList,
-  HeroMedia,
   InfoTable,
   SectionHead,
   StepGrid,
@@ -137,14 +136,6 @@ export function FamilySafetyPage() {
         eyebrow="Family Safety"
         title="One account. Your whole family, connected."
         lead="The Safe Zone Patrol Family Account brings up to 10 family members into one safety network — with shared zones, private zones and family-wide alerts, wherever each of you happens to be."
-        aside={
-          <HeroMedia
-            src="/assets/feature-family.webp?v=4"
-            alt="Family of three watching the sunset together"
-            width={1280}
-            height={720}
-          />
-        }
       />
 
       <section className="page-section page-section--tint" aria-labelledby="family-overview-title">

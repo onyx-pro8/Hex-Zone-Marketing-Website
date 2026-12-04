@@ -11,14 +11,6 @@ type ImageProps = {
   height: number;
 };
 
-export function HeroMedia({ src, alt, width, height }: ImageProps) {
-  return (
-    <figure className="solution-hero-media">
-      <img src={src} alt={alt} width={width} height={height} decoding="async" />
-    </figure>
-  );
-}
-
 type SectionHeadProps = {
   id: string;
   eyebrow: string;

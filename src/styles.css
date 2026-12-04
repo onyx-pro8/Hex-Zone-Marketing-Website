@@ -6763,23 +6763,6 @@ p {
    Feature pages ("Learn more" from the home feature cards)
    Family Safety, Security & Patrols, Facility Access, Delivery, Developers
    ========================================================================== */
-.solution-hero-media {
-  flex: 0 1 460px;
-  min-width: min(100%, 300px);
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid rgba(190, 255, 207, 0.18);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 24px 48px -24px rgba(0, 0, 0, 0.55);
-}
-.solution-hero-media img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-}
-
 .page-section .section-head .section-sub {
   max-width: 46em;
   margin-inline: auto;
