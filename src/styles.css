@@ -6614,7 +6614,7 @@ p {
 /* Numbered steps (flexible count) */
 .step-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(var(--step-cols, 4), minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -6818,6 +6818,9 @@ p {
 }
 
 @media (max-width: 1023.98px) {
+  .step-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .media-split {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -6827,6 +6830,7 @@ p {
   }
 }
 @media (max-width: 767.98px) {
+  .step-grid,
   .check-list--2col,
   .solution-flow__pair {
     grid-template-columns: minmax(0, 1fr);

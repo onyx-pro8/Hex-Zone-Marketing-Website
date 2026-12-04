@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /* Shared building blocks for the feature ("Learn more") pages. They reuse the
@@ -159,9 +159,17 @@ type StepItem = {
   text: ReactNode;
 };
 
+/** Columns that keep rows balanced: 6 → 3+3, 7 → 4+3, 5 → one row. */
+function stepColumns(count: number): number {
+  if (count <= 5) return count;
+  if (count === 6) return 3;
+  return 4;
+}
+
 export function StepGrid({ steps }: { steps: StepItem[] }) {
+  const style = { "--step-cols": stepColumns(steps.length) } as CSSProperties;
   return (
-    <ol className="step-grid list-reset" role="list">
+    <ol className="step-grid list-reset" role="list" style={style}>
       {steps.map((item, index) => (
         <li key={item.title}>
           <article className="how-card">
