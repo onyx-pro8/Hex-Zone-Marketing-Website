@@ -7086,6 +7086,20 @@ p {
   color: var(--ink-600);
 }
 
+/* About page */
+.pillar-item__lead {
+  margin-top: 6px;
+  font: 700 15.5px/1.45 var(--font-body);
+  color: var(--blue-600);
+}
+.commit-grid--five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.commit-grid--five .commit-card {
+  flex-direction: column;
+  gap: 12px;
+}
+
 /* Closing positioning statement */
 .solution-statement {
   max-width: 880px;
@@ -7136,8 +7150,14 @@ p {
   color: var(--ink-500);
 }
 
+@media (max-width: 1199.98px) {
+  .commit-grid--five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 1023.98px) {
-  .step-grid {
+  .step-grid,
+  .commit-grid--five {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .media-split {
@@ -7149,6 +7169,7 @@ p {
   }
 }
 @media (max-width: 767.98px) {
+  .commit-grid--five,
   .step-grid,
   .check-list--2col,
   .solution-flow__pair {
