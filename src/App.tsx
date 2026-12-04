@@ -18,6 +18,7 @@ import { ZoneSizePage } from "./pages/account/ZoneSizePage";
 import { CommunityPage } from "./pages/CommunityPage";
 import { ContactPage } from "./pages/ContactPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DeliveryLogisticsPage } from "./pages/DeliveryLogisticsPage";
 import { CreateAccountPage } from "./pages/CreateAccountPage";
 import { FacilityAccessPage } from "./pages/FacilityAccessPage";
 import { FaqPage } from "./pages/FaqPage";
@@ -45,6 +46,7 @@ export default function App() {
             <Route path="family-safety" element={<FamilySafetyPage />} />
             <Route path="security-patrols" element={<SecurityPatrolsPage />} />
             <Route path="facility-access" element={<FacilityAccessPage />} />
+            <Route path="delivery-logistics" element={<DeliveryLogisticsPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="about" element={<AboutPage />} />
             <Route path="faq" element={<FaqPage />} />

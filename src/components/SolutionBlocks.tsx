@@ -45,6 +45,8 @@ type MediaSplitProps = {
   image?: ImageProps;
   /** Several images shown as a small mosaic instead of one picture. */
   mosaic?: ImageProps[];
+  /** "trio" = one wide image over two; default lays out five photos. */
+  mosaicLayout?: "trio" | "five";
   reverse?: boolean;
   tint?: boolean;
   children: ReactNode;
@@ -56,6 +58,7 @@ export function MediaSplit({
   title,
   image,
   mosaic,
+  mosaicLayout = "five",
   reverse,
   tint,
   children,
@@ -67,7 +70,7 @@ export function MediaSplit({
     >
       <div className={`container media-split${reverse ? " media-split--reverse" : ""}`}>
         {mosaic ? (
-          <div className="media-split__mosaic">
+          <div className={`media-split__mosaic media-split__mosaic--${mosaicLayout}`}>
             {mosaic.map((item) => (
               <img
                 key={item.src}
