@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Icon } from "./Icon";
 
 type FeatureCard = {
   modifier: string;
+  to: string;
   image: string;
   width: number;
   height: number;
@@ -15,6 +17,7 @@ type FeatureCard = {
 const cards: FeatureCard[] = [
   {
     modifier: "feature-card--family",
+    to: "/family-safety",
     image: "/assets/feature-family.webp?v=4",
     width: 412,
     height: 260,
@@ -33,6 +36,7 @@ const cards: FeatureCard[] = [
   },
   {
     modifier: "feature-card--security",
+    to: "/security-patrols",
     image: "/assets/feature-security.webp?v=4",
     width: 428,
     height: 260,
@@ -57,6 +61,7 @@ const cards: FeatureCard[] = [
   },
   {
     modifier: "feature-card--facility",
+    to: "/facility-access",
     image: "/assets/feature-facility.webp?v=4",
     width: 428,
     height: 260,
@@ -75,6 +80,7 @@ const cards: FeatureCard[] = [
   },
   {
     modifier: "feature-card--delivery",
+    to: "/delivery-logistics",
     image: "/assets/feature-delivery.webp?v=4",
     width: 428,
     height: 260,
@@ -99,6 +105,7 @@ const cards: FeatureCard[] = [
   },
   {
     modifier: "feature-card--developer",
+    to: "/developers",
     image: "/assets/feature-developer.webp?v=4",
     width: 420,
     height: 260,
@@ -156,11 +163,11 @@ export function Features() {
                 </span>
                 <h3 className="feature-card__title">{card.title}</h3>
                 <p className="feature-card__text">{card.text}</p>
-                <a className="link-arrow feature-card__link" href="#">
+                <Link className="link-arrow feature-card__link" to={card.to}>
                   Learn More
                   <span className="visually-hidden"> about {card.title}</span>
                   <Icon id="i-arrow-right" />
-                </a>
+                </Link>
               </article>
             </li>
           ))}
