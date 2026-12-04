@@ -26,6 +26,7 @@ import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { PricingPage } from "./pages/PricingPage";
+import { SecurityPatrolsPage } from "./pages/SecurityPatrolsPage";
 import { SecurityPrivacyPage } from "./pages/SecurityPrivacyPage";
 import { SmartHomePage } from "./pages/SmartHomePage";
 
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="smart-home" element={<SmartHomePage />} />
             <Route path="security-privacy" element={<SecurityPrivacyPage />} />
             <Route path="family-safety" element={<FamilySafetyPage />} />
+            <Route path="security-patrols" element={<SecurityPatrolsPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="about" element={<AboutPage />} />
             <Route path="faq" element={<FaqPage />} />
