@@ -1,181 +1,326 @@
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { Icon } from "../components/Icon";
 import { PageCta } from "../components/PageCta";
 import { PageHero } from "../components/PageHero";
+import { faqAnswerText, faqGroups, type FaqBlock, type FaqGroup } from "../data/faqContent";
 
-type FaqItem = {
-  q: string;
-  a: string;
-};
+const LINK_PATTERN = /\[([^\]]+)\]\(([^)]+)\)/g;
 
-type FaqGroup = {
-  id: string;
-  label: string;
-  items: FaqItem[];
-};
+/** Render a paragraph, turning [label](/path) into router links. */
+function renderInline(text: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(LINK_PATTERN)) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push(text.slice(last, start));
+    parts.push(
+      <Link key={start} to={match[2]}>
+        {match[1]}
+      </Link>,
+    );
+    last = start + match[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
 
-const groups: FaqGroup[] = [
-  {
-    id: "product",
-    label: "Product",
-    items: [
-      {
-        q: "What is Safe Zone Patrol?",
-        a: "Safe Zone Patrol helps communities stay aware and protected. Create a neighbourhood, connect your family, welcome guests, and get the messages that matter — on the web and on your phone.",
-      },
-      {
-        q: "How do neighbourhoods work?",
-        a: "Create yours in 3 simple steps, then connect the people and devices that belong there. Awareness stays with the places you care about, instead of being scattered across different apps.",
-      },
-      {
-        q: "Do you support smart-home hubs?",
-        a: "Yes. Hub capacity depends on your plan. The Smart home page covers setup guidance and documentation placeholders for supported workflows.",
-      },
-      {
-        q: "Is there an API?",
-        a: "Paid plans include REST API access with monthly call limits that scale by subscription tier. API documentation is available in the web and mobile apps.",
-      },
-    ],
-  },
-  {
-    id: "plans",
-    label: "Plans & billing",
-    items: [
-      {
-        q: "What is the difference between Family and Organization plans?",
-        a: "Family supports up to 10 users and 10 smart-home hubs. Organization tiers add the admin dashboard and step up members, hubs, messaging, Universal Access keys, guest-call minutes, and API limits.",
-      },
-      {
-        q: "Can I switch between monthly and annual billing?",
-        a: "Yes. The pricing page compares both intervals. Annual billing typically reduces the effective monthly cost by about 16–17%.",
-      },
-      {
-        q: "Do you offer a Custom plan?",
-        a: "Yes. Organization 5 is the largest fixed public tier (up to 2,500 users and 500 smart-home hubs). Custom covers larger capacity and commercial terms agreed with sales.",
-      },
-      {
-        q: "What happens if I outgrow my plan?",
-        a: "Upgrade to the next Organization tier, or move to Custom if you need more than Organization 5. Members, hubs, messages, history retention, Universal Access keys, access QR, guest-call minutes, and API calls all scale with the plan.",
-      },
-    ],
-  },
-  {
-    id: "access",
-    label: "Access & privacy",
-    items: [
-      {
-        q: "Can guests get temporary access?",
-        a: "Yes. Guest passes grant time-bound permissions without sharing permanent credentials. Administrators can review and revoke access when a visit ends.",
-      },
-      {
-        q: "Who can see location and alert data?",
-        a: "Visibility follows role-based access. Administrators configure what members and guests can view so sensitive information stays limited to people who need it.",
-      },
-      {
-        q: "How are sessions managed?",
-        a: "Account holders can manage active web and mobile sessions and revoke access when a device changes hands or is no longer trusted.",
-      },
-      {
-        q: "Where can I learn more about security controls?",
-        a: "See the Security & Privacy page for the control framework, platform commitments, and shared responsibilities between Safe Zone Patrol and account holders.",
-      },
-    ],
-  },
-];
+function FaqAnswer({ blocks }: { blocks: FaqBlock[] }) {
+  return (
+    <div className="faq__answer">
+      {blocks.map((block, index) => {
+        if (typeof block === "string") return <p key={index}>{renderInline(block)}</p>;
+        if ("list" in block) {
+          return (
+            <ul key={index} className="faq__bullets">
+              {block.list.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          );
+        }
+        if ("steps" in block) {
+          return (
+            <ol key={index} className="faq__steps">
+              {block.steps.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ol>
+          );
+        }
+        return (
+          <dl key={index} className="faq__terms">
+            {block.terms.map((item) => (
+              <Fragment key={item.term}>
+                <dt>{item.term}</dt>
+                <dd>{item.text}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        );
+      })}
+    </div>
+  );
+}
+
+function groupFromHash(hash: string): string | null {
+  const id = hash.replace("#", "");
+  return faqGroups.some((group) => group.id === id) ? id : null;
+}
+
+type Entry = { key: string; group: FaqGroup; q: string; a: FaqBlock[] };
 
 export function FaqPage() {
-  const [activeGroup, setActiveGroup] = useState(groups[0].id);
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const { hash } = useLocation();
+  const initialGroup = groupFromHash(hash) ?? faqGroups[0].id;
+  const [activeGroup, setActiveGroup] = useState(initialGroup);
+  const [openKey, setOpenKey] = useState<string | null>(`${initialGroup}-0`);
+  const [query, setQuery] = useState("");
+  const [seenHash, setSeenHash] = useState(hash);
+  const tabsRef = useRef<HTMLDivElement>(null);
 
-  const current = useMemo(
-    () => groups.find((group) => group.id === activeGroup) ?? groups[0],
-    [activeGroup],
-  );
+  // Links such as /faq#marketplace open that topic, also while on the page.
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    const id = groupFromHash(hash);
+    if (id) {
+      setActiveGroup(id);
+      setOpenKey(`${id}-0`);
+      setQuery("");
+    }
+  }
+
+  const current = faqGroups.find((group) => group.id === activeGroup) ?? faqGroups[0];
+  const trimmed = query.trim().toLowerCase();
+
+  const entries: Entry[] = useMemo(() => {
+    if (!trimmed) {
+      return current.items.map((item, index) => ({
+        key: `${current.id}-${index}`,
+        group: current,
+        ...item,
+      }));
+    }
+    const words = trimmed.split(/\s+/);
+    return faqGroups.flatMap((group) =>
+      group.items
+        .map((item, index) => ({ key: `${group.id}-${index}`, group, ...item }))
+        .filter((item) => {
+          const haystack = `${item.q} ${faqAnswerText(item.a)}`.toLowerCase();
+          return words.every((word) => haystack.includes(word));
+        }),
+    );
+  }, [current, trimmed]);
+
+  // On small screens the topics scroll sideways; keep the active one visible.
+  useEffect(() => {
+    const list = tabsRef.current;
+    const tab = list?.querySelector<HTMLElement>(`#faq-tab-${activeGroup}`);
+    if (!list || !tab || list.scrollWidth <= list.clientWidth) return;
+    list.scrollTo({
+      left: tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2,
+      behavior: "smooth",
+    });
+  }, [activeGroup]);
 
   function selectGroup(id: string) {
     setActiveGroup(id);
-    setOpenIndex(0);
+    setOpenKey(`${id}-0`);
+    setQuery("");
+    window.history.replaceState(null, "", `#${id}`);
   }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const keys: Record<string, number> = {
+      ArrowDown: 1,
+      ArrowRight: 1,
+      ArrowUp: -1,
+      ArrowLeft: -1,
+    };
+    let next: number | null = null;
+    if (event.key in keys) next = (index + keys[event.key] + faqGroups.length) % faqGroups.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = faqGroups.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    selectGroup(faqGroups[next].id);
+    document.getElementById(`faq-tab-${faqGroups[next].id}`)?.focus();
+  }
+
+  const searching = trimmed.length > 0;
+  const total = faqGroups.reduce((sum, group) => sum + group.items.length, 0);
 
   return (
     <main id="main">
       <PageHero
-        eyebrow="Company"
+        eyebrow="Help center"
         title="Frequently asked questions"
-        lead="Clear answers on product capabilities, plans, access controls, and how Safe Zone Patrol fits households, teams, and organizations."
+        lead="Answers about neighbourhood safety, property access, plans, the Neighbourhood Marketplace, and earning with Need-it-Fresh delivery."
       />
 
-      <section className="page-section page-section--tint" aria-labelledby="faq-list-title">
-        <div className="container faq">
+      <section className="page-section" aria-labelledby="faq-list-title">
+        <div className="container">
           <div className="section-head">
-            <p className="eyebrow">Help center</p>
+            <p className="eyebrow">Browse by topic</p>
             <h2 className="section-title" id="faq-list-title">
-              Browse by topic
+              How can we help?
             </h2>
             <p className="section-sub">
-              Select a category to find the details you need. If something is missing, contact us
-              and we will follow up.
+              {total} answers across {faqGroups.length} topics. Pick a topic or search for a keyword.
             </p>
           </div>
 
-          <div className="faq-tabs" role="tablist" aria-label="FAQ categories">
-            {groups.map((group) => {
-              const selected = group.id === activeGroup;
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  className={`faq-tabs__btn${selected ? " is-active" : ""}`}
-                  onClick={() => selectGroup(group.id)}
+          <div className="faq-layout">
+            <aside className="faq-nav">
+              <label className="faq-search">
+                <span className="visually-hidden">Search all questions</span>
+                <svg
+                  className="faq-search__icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  aria-hidden="true"
                 >
-                  {group.label}
-                </button>
-              );
-            })}
-          </div>
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search questions"
+                  autoComplete="off"
+                />
+              </label>
 
-          <ul className="faq__list list-reset" role="list">
-            {current.items.map((item, index) => {
-              const open = openIndex === index;
-              const panelId = `faq-panel-${current.id}-${index}`;
-              const buttonId = `faq-button-${current.id}-${index}`;
-              return (
-                <li className={`faq__item${open ? " is-open" : ""}`} key={item.q}>
-                  <h3 className="faq__question">
+              <div ref={tabsRef} className="faq-tabs" role="tablist" aria-label="FAQ topics" aria-orientation="vertical">
+                {faqGroups.map((group, index) => {
+                  const selected = !searching && group.id === activeGroup;
+                  return (
                     <button
-                      id={buttonId}
+                      key={group.id}
+                      id={`faq-tab-${group.id}`}
                       type="button"
-                      className="faq__trigger"
-                      aria-expanded={open}
-                      aria-controls={panelId}
-                      onClick={() => setOpenIndex(open ? null : index)}
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls="faq-panel"
+                      tabIndex={group.id === activeGroup ? 0 : -1}
+                      className={`faq-tabs__btn${selected ? " is-active" : ""}`}
+                      onClick={() => selectGroup(group.id)}
+                      onKeyDown={(event) => onTabKeyDown(event, index)}
                     >
-                      <span>{item.q}</span>
-                      <span className="faq__icon" aria-hidden="true">
-                        {open ? "−" : "+"}
+                      <span className="faq-tabs__label">
+                        <span className="faq-tabs__full">{group.label}</span>
+                        <span className="faq-tabs__short" aria-hidden="true">
+                          {group.short}
+                        </span>
                       </span>
+                      <span className="faq-tabs__count">{group.items.length}</span>
                     </button>
-                  </h3>
-                  <div
-                    id={panelId}
-                    role="region"
-                    aria-labelledby={buttonId}
-                    className="faq__panel"
-                    hidden={!open}
-                  >
-                    <p className="faq__answer">{item.a}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  );
+                })}
+              </div>
+
+              <div className="faq-callout">
+                <p className="faq-callout__eyebrow">New · Need-it-Fresh</p>
+                <p className="faq-callout__title">Earn by helping your neighbours</p>
+                <p className="faq-callout__text">
+                  Become a Driver or a Pit-Stop Storage Provider and get paid for moving
+                  Marketplace orders between neighbourhoods.
+                </p>
+                <Link className="link-arrow" to="/delivery-logistics">
+                  How it works
+                  <Icon id="i-arrow-right" />
+                </Link>
+              </div>
+            </aside>
+
+            <div
+              className="faq-content"
+              id="faq-panel"
+              role="tabpanel"
+              aria-labelledby={searching ? undefined : `faq-tab-${current.id}`}
+              aria-label={searching ? "Search results" : undefined}
+            >
+              <header className="faq-content__head">
+                {searching ? (
+                  <>
+                    <p className="faq-content__eyebrow">Search results</p>
+                    <h3 className="faq-content__title">
+                      {entries.length} {entries.length === 1 ? "answer" : "answers"} for “
+                      {query.trim()}”
+                    </h3>
+                  </>
+                ) : (
+                  <>
+                    <p className="faq-content__eyebrow">
+                      Topic {faqGroups.indexOf(current) + 1} of {faqGroups.length}
+                    </p>
+                    <h3 className="faq-content__title">{current.label}</h3>
+                    <p className="faq-content__intro">{current.intro}</p>
+                  </>
+                )}
+              </header>
+
+              {entries.length === 0 ? (
+                <div className="faq-empty">
+                  <p>No questions match your search.</p>
+                  <button type="button" className="btn btn--outline" onClick={() => setQuery("")}>
+                    Clear search
+                  </button>
+                </div>
+              ) : (
+                <ul className="faq__list list-reset" role="list">
+                  {entries.map((item) => {
+                    const open = openKey === item.key;
+                    const panelId = `faq-answer-${item.key}`;
+                    const buttonId = `faq-question-${item.key}`;
+                    return (
+                      <li className={`faq__item${open ? " is-open" : ""}`} key={item.key}>
+                        <h4 className="faq__question">
+                          <button
+                            id={buttonId}
+                            type="button"
+                            className="faq__trigger"
+                            aria-expanded={open}
+                            aria-controls={panelId}
+                            onClick={() => setOpenKey(open ? null : item.key)}
+                          >
+                            <span className="faq__q">
+                              {searching ? (
+                                <span className="faq__topic">{item.group.short}</span>
+                              ) : null}
+                              {item.q}
+                            </span>
+                            <span className="faq__icon" aria-hidden="true">
+                              <Icon id="i-chevron-down" />
+                            </span>
+                          </button>
+                        </h4>
+                        <div
+                          id={panelId}
+                          role="region"
+                          aria-labelledby={buttonId}
+                          className="faq__panel"
+                          hidden={!open}
+                        >
+                          <FaqAnswer blocks={item.a} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
       <PageCta
         title="Still looking for an answer?"
-        text="Tell us what you need — product details, plan guidance, or an enterprise conversation."
+        text="Tell us what you need — product details, plan guidance, Marketplace questions or becoming a Driver or Pit-Stop Storage Provider."
         actions={[
           { to: "/contact", label: "Contact us", primary: true },
           { to: "/pricing", label: "View pricing" },
