@@ -6760,6 +6760,13 @@ p {
   color: var(--ink-600);
 }
 
+.dev-card-intro {
+  margin: -6px 0 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-600);
+}
+
 /* Closing positioning statement */
 .solution-statement {
   max-width: 880px;
