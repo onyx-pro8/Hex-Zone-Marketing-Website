@@ -19,6 +19,7 @@ import { CommunityPage } from "./pages/CommunityPage";
 import { ContactPage } from "./pages/ContactPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { CreateAccountPage } from "./pages/CreateAccountPage";
+import { FacilityAccessPage } from "./pages/FacilityAccessPage";
 import { FaqPage } from "./pages/FaqPage";
 import { FamilySafetyPage } from "./pages/FamilySafetyPage";
 import { Home } from "./pages/Home";
@@ -43,6 +44,7 @@ export default function App() {
             <Route path="security-privacy" element={<SecurityPrivacyPage />} />
             <Route path="family-safety" element={<FamilySafetyPage />} />
             <Route path="security-patrols" element={<SecurityPatrolsPage />} />
+            <Route path="facility-access" element={<FacilityAccessPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="about" element={<AboutPage />} />
             <Route path="faq" element={<FaqPage />} />
