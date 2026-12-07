@@ -4723,6 +4723,29 @@ p {
   gap: 14px;
   justify-items: end;
 }
+/* "Joined" / "Creator" label shown in place of the Join button */
+.community-hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid rgba(78, 201, 112, 0.55);
+  border-radius: var(--radius-pill);
+  background: rgba(78, 201, 112, 0.14);
+  color: var(--on-dark-2);
+  font: 600 15px/1.1 var(--font-body);
+  white-space: nowrap;
+}
+.community-hero-status svg {
+  color: var(--cyan-400);
+}
+.community-hero-joined {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
 .community-picker {
   position: relative;
   z-index: 5;
@@ -5140,9 +5163,10 @@ p {
   height: 8px;
   border-radius: 999px;
 }
+/* Set from the page to the colours the neighbourhoods are drawn in */
 .community-map-legend__item--zone::before {
-  background: #32aa54;
-  box-shadow: 0 0 0 3px rgba(50, 170, 84, 0.22);
+  background: var(--legend-swatch, #2f80ed);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--legend-ring, #2f80ed) 22%, transparent);
 }
 .community-map-legend__item--user::before {
   background: #22c55e;
@@ -6543,6 +6567,34 @@ p {
   display: grid;
   gap: 4px;
   padding: 8px 8px 0;
+}
+.zones-studio__limit {
+  margin: 0;
+  padding: 6px 12px 0;
+}
+.zones-studio__community-chip {
+  position: absolute;
+  z-index: 600;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 150px);
+  padding: 8px 12px;
+  border: 1.5px solid rgba(139, 92, 246, 0.45);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink-700);
+  font: 600 12px/1.35 var(--font-body);
+}
+.zones-studio__community-chip strong {
+  color: var(--ink-900);
+}
+.zones-studio__community-chip .zone-text-btn {
+  flex-shrink: 0;
 }
 .zones-studio .contact__field input[type="range"] {
   padding: 0;

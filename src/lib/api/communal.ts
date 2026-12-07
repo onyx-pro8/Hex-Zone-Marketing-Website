@@ -138,6 +138,40 @@ export async function joinCommunalId(referenceId: string) {
   });
 }
 
+export type CommunalLeaveResult = {
+  communal_id: string;
+  left: boolean;
+};
+
+/** Leave a joined community, which frees the zone slot it used. */
+export async function leaveCommunalId(referenceId: string) {
+  const id = referenceId.trim().toUpperCase();
+  return request<CommunalLeaveResult>({
+    method: "POST",
+    path: `/zones/communal-ids/${encodeURIComponent(id)}/leave`,
+  });
+}
+
+/** A community the signed-in account joined, with its zones (view-only). */
+export type JoinedCommunity = {
+  communal_id: string;
+  /** True when it uses one slot of the zone limit. */
+  counts_toward_limit: boolean;
+  /** A Solo Individual's first community: their primary, no slot used. */
+  is_primary_slot?: boolean;
+  network_id?: string | null;
+  creator_name?: string | null;
+  zone_count: number;
+  zones: CommunalZone[];
+};
+
+export async function listJoinedCommunities() {
+  return request<JoinedCommunity[]>({
+    method: "GET",
+    path: "/zones/joined-communities",
+  });
+}
+
 export async function listMembersForCommunalId(referenceId: string) {
   const id = referenceId.trim().toUpperCase();
   return request<CommunalJoinedMember[]>({

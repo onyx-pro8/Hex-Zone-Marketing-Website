@@ -22,7 +22,14 @@ import { useAuth } from "../../auth/useAuth";
 import { AddressAutocompleteInput } from "../AddressAutocompleteInput";
 import { UniversalAccessKeyModal } from "./UniversalAccessKeyModal";
 import { ZoneDrawMap } from "./ZoneDrawMap";
-import { listCommunalIds, listZonesForCommunalId, type CommunalIdRow } from "../../lib/api/communal";
+import {
+  leaveCommunalId,
+  listCommunalIds,
+  listJoinedCommunities,
+  listZonesForCommunalId,
+  type CommunalIdRow,
+  type JoinedCommunity,
+} from "../../lib/api/communal";
 import {
   createZone,
   deleteZone,
@@ -115,6 +122,38 @@ function zoneTitle(zone: SavedZone): string {
   return name || `Zone ${zone.id}`;
 }
 
+/** Map id of a joined community drawn as one zone. */
+const COMMUNITY_SHAPE_PREFIX = "community:";
+/** Map id prefix of one neighbourhood once its community is opened. */
+const COMMUNITY_PART_PREFIX = "community-zone:";
+
+function neighbourhoodCount(count: number): string {
+  return `${count} neighbourhood${count === 1 ? "" : "s"}`;
+}
+
+function communityParts(community: JoinedCommunity): MapZoneShape[] {
+  return community.zones
+    .map((zone) => zoneToMapShape(zone))
+    .filter((shape): shape is MapZoneShape => shape != null);
+}
+
+/** All of a community's neighbourhoods drawn as a single zone. */
+function communityAsOneShape(community: JoinedCommunity): MapZoneShape | null {
+  const parts = communityParts(community);
+  if (parts.length === 0) return null;
+  return {
+    id: `${COMMUNITY_SHAPE_PREFIX}${community.communal_id}`,
+    name: `${community.communal_id} · ${neighbourhoodCount(parts.length)}`,
+    color: colorForZoneType("communal_id"),
+    typeLabel: "Community",
+    ownerName: community.creator_name ?? null,
+    rings: parts.flatMap((part) => part.rings),
+    circles: parts.flatMap((part) => part.circles),
+    marker: parts.find((part) => part.marker)?.marker,
+    raw: parts[0].raw,
+  };
+}
+
 function MapAction({
   label,
   onClick,
@@ -163,7 +202,7 @@ function zoneIsViewOnly(zone: SavedZone): boolean {
 }
 
 export function ZonesWorkspace() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const accountType = normalizeAccountType(user?.accountType ?? user?.account_type);
   const isAdmin = String(user?.role ?? "").toLowerCase() === "administrator";
   const canUseCommunal = isAdmin && accountType !== "EXCLUSIVE";
@@ -192,6 +231,10 @@ export function ZonesWorkspace() {
   const [zones, setZones] = useState<SavedZone[]>([]);
   const [overlay, setOverlay] = useState<SavedZone[]>([]);
   const [communalRows, setCommunalRows] = useState<CommunalIdRow[]>([]);
+  /** Joined communities: one zone each on the map until opened. */
+  const [communities, setCommunities] = useState<JoinedCommunity[]>([]);
+  const [openCommunity, setOpenCommunity] = useState<string | null>(null);
+  const [leavingCommunity, setLeavingCommunity] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<ZoneCapabilities | null>(null);
   const [areaBudget, setAreaBudget] = useState<ZoneAreaBudget | null>(null);
   const [loading, setLoading] = useState(true);
@@ -254,15 +297,17 @@ export function ZonesWorkspace() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [zoneResult, capResult, communalResult] = await Promise.all([
+    const [zoneResult, capResult, communalResult, joinedResult] = await Promise.all([
       getZones(),
       getZoneCapabilities(),
       listCommunalIds(),
+      listJoinedCommunities(),
     ]);
     setError(zoneResult.error ?? capResult.error ?? "");
     setZones((zoneResult.data ?? []).filter(zoneIsVisible));
     setCapabilities(capResult.data);
     setCommunalRows(communalResult.data ?? []);
+    setCommunities(joinedResult.data ?? []);
     setLoading(false);
   }, [myId, networkId, seesAllZones]);
 
@@ -336,8 +381,70 @@ export function ZonesWorkspace() {
       seen.add(shape.id);
       out.push(shape);
     }
+    // A joined community is one zone until it is opened, then each
+    // neighbourhood is drawn on its own as "Communal ID (zone name)".
+    for (const community of communities) {
+      if (openCommunity !== community.communal_id) {
+        const whole = communityAsOneShape(community);
+        if (whole) out.push(whole);
+        continue;
+      }
+      for (const part of communityParts(community)) {
+        out.push({
+          ...part,
+          id: `${COMMUNITY_PART_PREFIX}${part.id}`,
+          name: `${community.communal_id} (${part.name})`,
+        });
+      }
+    }
     return out;
-  }, [overlay, zones]);
+  }, [communities, openCommunity, overlay, zones]);
+
+  const openedCommunity = communities.find((row) => row.communal_id === openCommunity) ?? null;
+
+  function showCommunity(communalId: string) {
+    const community = communities.find((row) => row.communal_id === communalId);
+    if (!community) return;
+    setOpenCommunity(communalId);
+    setSelectedId(null);
+    const whole = communityAsOneShape(community);
+    if (whole) setFocus(focusTargetForZone(whole));
+  }
+
+  async function leaveCommunity(community: JoinedCommunity) {
+    const id = community.communal_id;
+    if (leavingCommunity) return;
+    const freed = community.counts_toward_limit ? " and 1 zone slot is freed" : "";
+    if (!window.confirm(`Leave ${id}? Its neighbourhoods leave your Zones map${freed}.`)) return;
+    setLeavingCommunity(id);
+    const result = await leaveCommunalId(id);
+    setLeavingCommunity(null);
+    if (result.error || !result.data) {
+      const message = result.error ?? "Could not leave this community.";
+      setError(message);
+      toast.error(message);
+      return;
+    }
+    if (openCommunity === id) setOpenCommunity(null);
+    toast.success(`You left ${id}.`);
+    await Promise.all([load(), refreshUser()]);
+  }
+
+  function onZoneClick(shapeId: string) {
+    if (shapeId.startsWith(COMMUNITY_SHAPE_PREFIX)) {
+      showCommunity(shapeId.slice(COMMUNITY_SHAPE_PREFIX.length));
+      return;
+    }
+    setSelectedId(shapeId);
+  }
+
+  const zoneSlotsUsed =
+    capabilities?.own_zone_count != null
+      ? capabilities.own_zone_count + (capabilities.joined_community_count ?? 0)
+      : capabilities?.max_total != null && capabilities.remaining_total != null
+        ? Math.max(0, capabilities.max_total - capabilities.remaining_total)
+        : null;
+  const joinedSlots = capabilities?.joined_community_count ?? 0;
 
   const networkCommunal = useMemo(
     () => communalRows.filter((row) => String(row.network_id ?? "").trim() === networkId),
@@ -1285,7 +1392,18 @@ export function ZonesWorkspace() {
           onCircleCenter={setCircleCenter}
           onCircleRadius={setCircleRadius}
           hideZoneId={composing && editingId ? editingId : null}
+          onZoneClick={composing ? undefined : onZoneClick}
         />
+        {openedCommunity ? (
+          <aside className="zones-studio__community-chip" aria-live="polite">
+            <span>
+              <strong>{openedCommunity.communal_id}</strong> · {neighbourhoodCount(openedCommunity.zone_count)}
+            </span>
+            <button type="button" className="zone-text-btn" onClick={() => setOpenCommunity(null)}>
+              Show as 1 zone
+            </button>
+          </aside>
+        ) : null}
         <div className="zones-studio__map-actions">
           {tool === "polygon" ? (
             <MapAction
@@ -1346,9 +1464,54 @@ export function ZonesWorkspace() {
               <KeyRound size={15} strokeWidth={2.3} />
               Universal access key
             </button>
-            <span className="community-panel__count">{zones.length}</span>
+            <span className="community-panel__count">{zones.length + communities.length}</span>
           </div>
+          {zoneSlotsUsed != null && capabilities?.max_total != null ? (
+            <p className="dash-hint zones-studio__limit">
+              Zone limit: {zoneSlotsUsed} of {capabilities.max_total} used
+              {joinedSlots > 0
+                ? ` · includes ${joinedSlots} joined ${joinedSlots === 1 ? "community" : "communities"}, 1 zone each`
+                : ""}
+            </p>
+          ) : null}
           {loading ? <p className="community-page__status">Loading zones…</p> : null}
+          {communities.length > 0 ? (
+            <div className="zones-studio__communal">
+              <p className="dash-label">Joined communities</p>
+              {communities.map((community) => (
+                <div
+                  key={community.communal_id}
+                  className={`community-list__item zones-studio__row${openCommunity === community.communal_id ? " is-active" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className="zones-studio__select"
+                    disabled={community.zone_count <= 0}
+                    onClick={() => {
+                      showCommunity(community.communal_id);
+                      setListOpen(false);
+                    }}
+                  >
+                    <span className="community-list__name">{community.communal_id}</span>
+                    <span className="community-list__meta">
+                      {neighbourhoodCount(community.zone_count)} ·{" "}
+                      {community.is_primary_slot ? "Your primary community" : "Counts as 1 zone"}
+                    </span>
+                  </button>
+                  <span className="zones-studio__row-actions">
+                    <button
+                      type="button"
+                      className="btn btn--ghost dash-mini dash-danger"
+                      disabled={leavingCommunity != null}
+                      onClick={() => void leaveCommunity(community)}
+                    >
+                      {leavingCommunity === community.communal_id ? "Leaving…" : "Leave"}
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {networkCommunal.length > 0 ? (
             <div className="zones-studio__communal">
               <p className="dash-label">Communal IDs</p>
@@ -1383,7 +1546,7 @@ export function ZonesWorkspace() {
               ))}
             </div>
           ) : null}
-          {zones.length === 0 && !loading ? <p className="community-panel__empty">You have not created a zone yet.</p> : null}
+          {zones.length === 0 && communities.length === 0 && !loading ? <p className="community-panel__empty">You have not created a zone yet.</p> : null}
             <ul className="community-list" role="list">
               {zones.map((zone) => {
                 const active = String(zone.id) === selectedId;

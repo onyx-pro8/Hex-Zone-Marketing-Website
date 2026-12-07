@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   memberPresenceSnapshot,
   parseMemberPresenceEvent,
   subscribeRealtimeMessages,
   subscribeRealtimeStatus,
 } from "../lib/realtime";
-import { X } from "lucide-react";
+import { Check, Crown, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { CommunityMap } from "../components/CommunityMap";
 import { PageHero } from "../components/PageHero";
 import {
   joinCommunalId,
+  leaveCommunalId,
   listCommunalIds,
   listCommunalIdsPublic,
   listMembersForCommunalId,
@@ -28,6 +29,7 @@ import {
   type Member,
 } from "../lib/api/members";
 import {
+  colorForZoneType,
   focusTargetForZone,
   readZoneCenter,
   summarizeZone,
@@ -318,7 +320,7 @@ function CommunalIdPicker({
                 >
                   <span className="community-picker__id">{row.reference_id}</span>
                   <span className="community-picker__meta">
-                    {zones} zone{zones === 1 ? "" : "s"}
+                    {zones} neighbourhood{zones === 1 ? "" : "s"}
                   </span>
                 </button>
               </li>
@@ -340,12 +342,15 @@ export function CommunityPage() {
   const [networkMembers, setNetworkMembers] = useState<Member[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  // The Communal ID whose zones and joined members have finished loading.
+  const [detailLoadedFor, setDetailLoadedFor] = useState<string | null>(null);
   const [pickedCommunalId, setPickedCommunalId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [socketEpoch, setSocketEpoch] = useState(0);
   const [socketOpen, setSocketOpen] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [focus, setFocus] = useState<MapFocusTarget | null>(null);
 
   const meId = user?.id != null ? String(user.id) : null;
@@ -502,6 +507,7 @@ export function CommunityPage() {
         setJoinedMembers(withLivePresence(joinedRes.data ?? []));
       }
       setDetailLoading(false);
+      setDetailLoadedFor(communalId);
     }
 
     void loadDetail(false);
@@ -582,13 +588,35 @@ export function CommunityPage() {
     [communalRows, communalId],
   );
 
+  // Every zone listed here is tagged with the selected Communal ID, so each one
+  // is labelled "COMMUNAL_ID (Zone name)" in the list and on the map.
   const mapZones = useMemo(
     () =>
       zones
         .map((zone) => zoneToMapShape(zone))
-        .filter((zone): zone is MapZoneShape => zone != null),
-    [zones],
+        .filter((zone): zone is MapZoneShape => zone != null)
+        .map((zone) => {
+          if (!communalId) return zone;
+          const zoneName = String(zone.raw.name ?? "").trim();
+          return { ...zone, name: zoneName ? `${communalId} (${zoneName})` : communalId };
+        }),
+    [zones, communalId],
   );
+
+  // The legend dot uses the colours the neighbourhoods are drawn in on the map
+  // (one colour per zone type), so it is not confused with the green Online dot.
+  const neighbourhoodLegendStyle = useMemo(() => {
+    const colors = [...new Set(mapZones.map((zone) => zone.color))];
+    if (colors.length === 0) colors.push(colorForZoneType("geofence"));
+    const step = 100 / colors.length;
+    const swatch =
+      colors.length === 1
+        ? colors[0]
+        : `conic-gradient(${colors
+            .map((color, index) => `${color} ${index * step}% ${(index + 1) * step}%`)
+            .join(", ")})`;
+    return { "--legend-swatch": swatch, "--legend-ring": colors[0] } as CSSProperties;
+  }, [mapZones]);
 
   const people = useMemo(() => {
     const snap = memberPresenceSnapshot();
@@ -695,7 +723,9 @@ export function CommunityPage() {
     const result = await joinCommunalId(communalId);
     setJoining(false);
     if (result.error || !result.data) {
-      setError(result.error || "Could not join this community.");
+      const message = result.error || "Could not join this community.";
+      setError(message);
+      toast.error(message, { title: "Could not join" });
       return;
     }
     setSessionJoinedIds((current) =>
@@ -714,6 +744,32 @@ export function CommunityPage() {
       setWelcomeMessage(welcome);
       toast.success(welcome, { title: "Welcome", duration: 4500 });
     }
+  }
+
+  async function leaveCommunity() {
+    if (!communalId || leaving) return;
+    const confirmed = window.confirm(
+      `Leave ${communalId}? Its neighbourhoods leave your Zones map and 1 zone slot is freed.`,
+    );
+    if (!confirmed) return;
+    setLeaving(true);
+    setError("");
+    const result = await leaveCommunalId(communalId);
+    setLeaving(false);
+    if (result.error || !result.data) {
+      const message = result.error || "Could not leave this community.";
+      setError(message);
+      toast.error(message, { title: "Could not leave" });
+      return;
+    }
+    const leftId = normalizeCommunalId(communalId);
+    setSessionJoinedIds((current) =>
+      current.filter((value) => normalizeCommunalId(value) !== leftId),
+    );
+    await refreshUser();
+    const members = await listMembersForCommunalId(communalId);
+    if (members.data) setJoinedMembers(withLivePresence(members.data));
+    toast.success(`You left ${communalId}.`);
   }
 
   const loading = catalogLoading || detailLoading;
@@ -736,11 +792,14 @@ export function CommunityPage() {
     Boolean(communalId) &&
     (joinedIds.has(normalizeCommunalId(communalId)) ||
       people.some((person) => person.id === meId));
-  const canJoin = Boolean(communalId) && !joinedHere && !createdHere;
+  // Join / Joined / Creator stays hidden until the profile and this community's
+  // zones and members have loaded, so it does not flash the wrong state.
+  const membershipReady =
+    signedIn && meId != null && communalId != null && detailLoadedFor === communalId;
   const heroLead = communalId
-    ? signedIn && canJoin
-      ? "Creator, members, and zones for this community."
-      : "Creator and zones for this community."
+    ? signedIn
+      ? "Creator, members, and neighbourhoods for this community."
+      : "Creator and neighbourhoods for this community."
     : catalogLoading
       ? "Communities you can look through."
       : "No communities are registered yet.";
@@ -769,18 +828,42 @@ export function CommunityPage() {
               ) : null}
               <div className="community-stat">
                 <span className="community-stat__value">{mapZones.length}</span>
-                <span className="community-stat__label">Zones</span>
+                <span className="community-stat__label">Neighbourhoods</span>
               </div>
             </div>
-            {signedIn && canJoin ? (
-              <button
-                className="btn btn--outline"
-                type="button"
-                disabled={joining}
-                onClick={() => void joinCommunity()}
-              >
-                {joining ? "Joining…" : "Join community"}
-              </button>
+            {membershipReady ? (
+              createdHere ? (
+                <span className="community-hero-status">
+                  <Crown size={16} aria-hidden="true" />
+                  Creator
+                </span>
+              ) : joinedHere ? (
+                <span className="community-hero-joined">
+                  <span className="community-hero-status">
+                    <Check size={16} aria-hidden="true" />
+                    Joined
+                  </span>
+                  <button
+                    className="btn btn--ghost"
+                    type="button"
+                    disabled={leaving}
+                    title="Leaving frees the zone slot this community uses."
+                    onClick={() => void leaveCommunity()}
+                  >
+                    {leaving ? "Leaving…" : "Leave"}
+                  </button>
+                </span>
+              ) : (
+                <button
+                  className="btn btn--outline"
+                  type="button"
+                  disabled={joining}
+                  title="A joined community counts as 1 zone toward your zone limit."
+                  onClick={() => void joinCommunity()}
+                >
+                  {joining ? "Joining…" : "Join community"}
+                </button>
+              )
             ) : null}
             {!signedIn && communalId ? (
               <Link
@@ -830,8 +913,11 @@ export function CommunityPage() {
               <section className="community-workspace__map" aria-label="Communal map">
                 <CommunityMap zones={mapZones} members={mapMembers} focus={focus} />
                 <div className="community-map-legend" aria-hidden="true">
-                  <span className="community-map-legend__item community-map-legend__item--zone">
-                    Zones
+                  <span
+                    className="community-map-legend__item community-map-legend__item--zone"
+                    style={neighbourhoodLegendStyle}
+                  >
+                    Neighbourhoods
                   </span>
                   {signedIn ? (
                     <>
@@ -899,13 +985,13 @@ export function CommunityPage() {
                 <section className="community-panel" aria-labelledby="community-zones-title">
                   <div className="community-panel__head">
                     <h2 className="community-panel__title" id="community-zones-title">
-                      Zones
+                      Neighbourhoods
                     </h2>
                     <span className="community-panel__count">{mapZones.length}</span>
                   </div>
                   {mapZones.length === 0 ? (
                     <p className="community-panel__empty">
-                      No zones attached to this Communal ID.
+                      No neighbourhoods attached to this Communal ID.
                     </p>
                   ) : (
                     <ul className="community-list" role="list">
