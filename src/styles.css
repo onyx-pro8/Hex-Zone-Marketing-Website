@@ -5876,6 +5876,23 @@ p {
   gap: 6px;
   min-width: min(220px, 70vw);
 }
+.dash-bubble__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0f7a35;
+  color: #fff;
+  font: 700 13px/1 var(--font-body);
+  text-decoration: none;
+}
+.dash-bubble__link:hover,
+.dash-bubble__link:focus-visible {
+  background: #0b5f29;
+}
 .dash-bubble__photo {
   display: block;
   padding: 0;
