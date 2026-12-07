@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { solutionPages } from "../data/solutionPages";
 import { Brand } from "./Brand";
 import { Icon } from "./Icon";
 import { UserAccountMenu } from "./UserAccountMenu";
@@ -13,6 +14,7 @@ const productLinks = [
 ];
 
 const solutionsLinks = [
+  ...solutionPages,
   { to: "/security-privacy", label: "Security & Privacy" },
 ];
 
@@ -152,7 +154,7 @@ export function SiteHeader() {
                 to="/community"
                 onClick={closeMenu}
               >
-                Community
+                Neighbourhoods
               </NavLink>
             </li>
 

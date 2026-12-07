@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { solutionPages } from "../data/solutionPages";
 import { Brand } from "./Brand";
 import { Icon } from "./Icon";
 
@@ -13,7 +14,10 @@ const footerCols = [
   },
   {
     heading: "Solutions",
-    links: [{ to: "/security-privacy", label: "Security & Privacy" }],
+    links: [
+      ...solutionPages,
+      { to: "/security-privacy", label: "Security & Privacy" },
+    ],
   },
   {
     heading: "Pricing",

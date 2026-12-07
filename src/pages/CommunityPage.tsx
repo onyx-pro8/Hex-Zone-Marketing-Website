@@ -128,25 +128,6 @@ function zoneOwnerId(zone: CommunalZone): string | null {
   return null;
 }
 
-function parseMemberJoinWelcome(raw: string): string | null {
-  try {
-    const parsed = JSON.parse(raw) as { type?: unknown; data?: unknown };
-    if (parsed.type !== "NEW_MESSAGE") return null;
-    const data =
-      parsed.data != null && typeof parsed.data === "object" && !Array.isArray(parsed.data)
-        ? (parsed.data as Record<string, unknown>)
-        : null;
-    if (!data) return null;
-    const flagged =
-      data.member_join_welcome === true || data.memberJoinWelcome === true;
-    if (!flagged) return null;
-    const text = typeof data.message === "string" ? data.message.trim() : "";
-    return text || null;
-  } catch {
-    return null;
-  }
-}
-
 function cleanOwnerName(value: string | null | undefined, fallback: string): string {
   const ownerName = String(value ?? "").trim();
   if (ownerName && !/^owner\s*#?\d+$/i.test(ownerName)) return ownerName;
@@ -542,31 +523,11 @@ export function CommunityPage() {
     });
   }, [token]);
 
-  const communalIdRef = useRef(communalId);
-  communalIdRef.current = communalId;
-
+  // Welcome messages are only shown to the person who joins (see joinCommunity),
+  // so welcome events about other people are not displayed here.
   useEffect(() => {
     if (!token) return;
     return subscribeRealtimeMessages((raw) => {
-      const welcome = parseMemberJoinWelcome(raw);
-      if (welcome) {
-        const id = communalIdRef.current;
-        if (!welcomeWasDismissed(meId, id)) {
-          if (meId && id) {
-            try {
-              localStorage.setItem(welcomeStorageKey(meId, id), welcome);
-            } catch {
-              /* ignore storage failures */
-            }
-          }
-          setWelcomeMessage(welcome);
-        }
-        if (id) {
-          void listMembersForCommunalId(id).then((result) => {
-            if (result.data) setJoinedMembers(withLivePresence(result.data));
-          });
-        }
-      }
       const evt = parseMemberPresenceEvent(raw);
       if (!evt) return;
       const id = String(evt.ownerId);

@@ -18,13 +18,18 @@ import { ZoneSizePage } from "./pages/account/ZoneSizePage";
 import { CommunityPage } from "./pages/CommunityPage";
 import { ContactPage } from "./pages/ContactPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DeliveryLogisticsPage } from "./pages/DeliveryLogisticsPage";
+import { DeveloperReadyPage } from "./pages/DeveloperReadyPage";
 import { CreateAccountPage } from "./pages/CreateAccountPage";
+import { FacilityAccessPage } from "./pages/FacilityAccessPage";
 import { FaqPage } from "./pages/FaqPage";
+import { FamilySafetyPage } from "./pages/FamilySafetyPage";
 import { Home } from "./pages/Home";
 import { HowItWorksPage } from "./pages/HowItWorksPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { PricingPage } from "./pages/PricingPage";
+import { SecurityPatrolsPage } from "./pages/SecurityPatrolsPage";
 import { SecurityPrivacyPage } from "./pages/SecurityPrivacyPage";
 import { SmartHomePage } from "./pages/SmartHomePage";
 
@@ -39,6 +44,11 @@ export default function App() {
             <Route path="how-it-works" element={<HowItWorksPage />} />
             <Route path="smart-home" element={<SmartHomePage />} />
             <Route path="security-privacy" element={<SecurityPrivacyPage />} />
+            <Route path="family-safety" element={<FamilySafetyPage />} />
+            <Route path="security-patrols" element={<SecurityPatrolsPage />} />
+            <Route path="facility-access" element={<FacilityAccessPage />} />
+            <Route path="delivery-logistics" element={<DeliveryLogisticsPage />} />
+            <Route path="developers" element={<DeveloperReadyPage />} />
             <Route path="pricing" element={<PricingPage />} />
             <Route path="about" element={<AboutPage />} />
             <Route path="faq" element={<FaqPage />} />
