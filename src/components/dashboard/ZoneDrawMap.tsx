@@ -45,6 +45,8 @@ type Props = {
   onCircleCenter?: (point: LatLng) => void;
   onCircleRadius?: (meters: number) => void;
   hideZoneId?: string | null;
+  /** Called when a saved zone is clicked. Leave unset while drawing. */
+  onZoneClick?: (zoneId: string) => void;
 };
 
 const HANDLE_ICON = divIcon({
@@ -163,7 +165,17 @@ export function ZoneDrawMap({
   onCircleCenter,
   onCircleRadius,
   hideZoneId,
+  onZoneClick,
 }: Props) {
+  const zoneHandlers = (zoneId: string) =>
+    onZoneClick
+      ? {
+          click(event: { originalEvent: MouseEvent }) {
+            DomEvent.stopPropagation(event.originalEvent);
+            onZoneClick(zoneId);
+          },
+        }
+      : undefined;
   const visible = (showAll ? zones : zones.filter((zone) => zone.id === selectedZoneId)).filter(
     (zone) => zone.id !== hideZoneId,
   );
@@ -205,6 +217,7 @@ export function ZoneDrawMap({
               <Polygon
                 key={`${zone.id}-ring-${index}`}
                 positions={ring}
+                eventHandlers={zoneHandlers(zone.id)}
                 pathOptions={{
                   color: zone.color,
                   weight: zone.id === selectedZoneId ? 3 : 2,
@@ -220,6 +233,7 @@ export function ZoneDrawMap({
                 key={`${zone.id}-circle-${index}`}
                 center={circle.center}
                 radius={circle.radiusMeters}
+                eventHandlers={zoneHandlers(zone.id)}
                 pathOptions={{
                   color: zone.color,
                   weight: zone.id === selectedZoneId ? 3 : 2,

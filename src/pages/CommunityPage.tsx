@@ -721,7 +721,9 @@ export function CommunityPage() {
     const result = await joinCommunalId(communalId);
     setJoining(false);
     if (result.error || !result.data) {
-      setError(result.error || "Could not join this community.");
+      const message = result.error || "Could not join this community.";
+      setError(message);
+      toast.error(message, { title: "Could not join" });
       return;
     }
     setSessionJoinedIds((current) =>
@@ -817,6 +819,7 @@ export function CommunityPage() {
                   className="btn btn--outline"
                   type="button"
                   disabled={joining}
+                  title="A joined community counts as 1 zone toward your zone limit."
                   onClick={() => void joinCommunity()}
                 >
                   {joining ? "Joining…" : "Join community"}
