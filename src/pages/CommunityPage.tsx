@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   memberPresenceSnapshot,
   parseMemberPresenceEvent,
@@ -28,6 +28,7 @@ import {
   type Member,
 } from "../lib/api/members";
 import {
+  colorForZoneType,
   focusTargetForZone,
   readZoneCenter,
   summarizeZone,
@@ -600,6 +601,21 @@ export function CommunityPage() {
     [zones, communalId],
   );
 
+  // The legend dot uses the colours the neighbourhoods are drawn in on the map
+  // (one colour per zone type), so it is not confused with the green Online dot.
+  const neighbourhoodLegendStyle = useMemo(() => {
+    const colors = [...new Set(mapZones.map((zone) => zone.color))];
+    if (colors.length === 0) colors.push(colorForZoneType("geofence"));
+    const step = 100 / colors.length;
+    const swatch =
+      colors.length === 1
+        ? colors[0]
+        : `conic-gradient(${colors
+            .map((color, index) => `${color} ${index * step}% ${(index + 1) * step}%`)
+            .join(", ")})`;
+    return { "--legend-swatch": swatch, "--legend-ring": colors[0] } as CSSProperties;
+  }, [mapZones]);
+
   const people = useMemo(() => {
     const snap = memberPresenceSnapshot();
     const rows = joinedMembers.map((row) => {
@@ -855,7 +871,10 @@ export function CommunityPage() {
               <section className="community-workspace__map" aria-label="Communal map">
                 <CommunityMap zones={mapZones} members={mapMembers} focus={focus} />
                 <div className="community-map-legend" aria-hidden="true">
-                  <span className="community-map-legend__item community-map-legend__item--zone">
+                  <span
+                    className="community-map-legend__item community-map-legend__item--zone"
+                    style={neighbourhoodLegendStyle}
+                  >
                     Neighbourhoods
                   </span>
                   {signedIn ? (

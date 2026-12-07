@@ -5157,9 +5157,10 @@ p {
   height: 8px;
   border-radius: 999px;
 }
+/* Set from the page to the colours the neighbourhoods are drawn in */
 .community-map-legend__item--zone::before {
-  background: #32aa54;
-  box-shadow: 0 0 0 3px rgba(50, 170, 84, 0.22);
+  background: var(--legend-swatch, #2f80ed);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--legend-ring, #2f80ed) 22%, transparent);
 }
 .community-map-legend__item--user::before {
   background: #22c55e;
