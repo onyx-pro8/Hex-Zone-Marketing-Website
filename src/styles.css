@@ -4723,6 +4723,23 @@ p {
   gap: 14px;
   justify-items: end;
 }
+/* "Joined" / "Creator" label shown in place of the Join button */
+.community-hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid rgba(78, 201, 112, 0.55);
+  border-radius: var(--radius-pill);
+  background: rgba(78, 201, 112, 0.14);
+  color: var(--on-dark-2);
+  font: 600 15px/1.1 var(--font-body);
+  white-space: nowrap;
+}
+.community-hero-status svg {
+  color: var(--cyan-400);
+}
 .community-picker {
   position: relative;
   z-index: 5;

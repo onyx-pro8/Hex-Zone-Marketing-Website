@@ -5,7 +5,7 @@ import {
   subscribeRealtimeMessages,
   subscribeRealtimeStatus,
 } from "../lib/realtime";
-import { X } from "lucide-react";
+import { Check, Crown, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { CommunityMap } from "../components/CommunityMap";
@@ -340,6 +340,8 @@ export function CommunityPage() {
   const [networkMembers, setNetworkMembers] = useState<Member[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
+  // The Communal ID whose zones and joined members have finished loading.
+  const [detailLoadedFor, setDetailLoadedFor] = useState<string | null>(null);
   const [pickedCommunalId, setPickedCommunalId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [socketEpoch, setSocketEpoch] = useState(0);
@@ -502,6 +504,7 @@ export function CommunityPage() {
         setJoinedMembers(withLivePresence(joinedRes.data ?? []));
       }
       setDetailLoading(false);
+      setDetailLoadedFor(communalId);
     }
 
     void loadDetail(false);
@@ -736,9 +739,12 @@ export function CommunityPage() {
     Boolean(communalId) &&
     (joinedIds.has(normalizeCommunalId(communalId)) ||
       people.some((person) => person.id === meId));
-  const canJoin = Boolean(communalId) && !joinedHere && !createdHere;
+  // Join / Joined / Creator stays hidden until the profile and this community's
+  // zones and members have loaded, so it does not flash the wrong state.
+  const membershipReady =
+    signedIn && meId != null && communalId != null && detailLoadedFor === communalId;
   const heroLead = communalId
-    ? signedIn && canJoin
+    ? signedIn
       ? "Creator, members, and zones for this community."
       : "Creator and zones for this community."
     : catalogLoading
@@ -772,15 +778,27 @@ export function CommunityPage() {
                 <span className="community-stat__label">Zones</span>
               </div>
             </div>
-            {signedIn && canJoin ? (
-              <button
-                className="btn btn--outline"
-                type="button"
-                disabled={joining}
-                onClick={() => void joinCommunity()}
-              >
-                {joining ? "Joining…" : "Join community"}
-              </button>
+            {membershipReady ? (
+              createdHere ? (
+                <span className="community-hero-status">
+                  <Crown size={16} aria-hidden="true" />
+                  Creator
+                </span>
+              ) : joinedHere ? (
+                <span className="community-hero-status">
+                  <Check size={16} aria-hidden="true" />
+                  Joined
+                </span>
+              ) : (
+                <button
+                  className="btn btn--outline"
+                  type="button"
+                  disabled={joining}
+                  onClick={() => void joinCommunity()}
+                >
+                  {joining ? "Joining…" : "Join community"}
+                </button>
+              )
             ) : null}
             {!signedIn && communalId ? (
               <Link
