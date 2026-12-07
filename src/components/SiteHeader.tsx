@@ -154,7 +154,7 @@ export function SiteHeader() {
                 to="/community"
                 onClick={closeMenu}
               >
-                Community
+                Neighbourhoods
               </NavLink>
             </li>
 
