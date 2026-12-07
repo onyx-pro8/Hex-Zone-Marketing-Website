@@ -318,7 +318,7 @@ function CommunalIdPicker({
                 >
                   <span className="community-picker__id">{row.reference_id}</span>
                   <span className="community-picker__meta">
-                    {zones} zone{zones === 1 ? "" : "s"}
+                    {zones} neighbourhood{zones === 1 ? "" : "s"}
                   </span>
                 </button>
               </li>
@@ -585,12 +585,19 @@ export function CommunityPage() {
     [communalRows, communalId],
   );
 
+  // Every zone listed here is tagged with the selected Communal ID, so each one
+  // is labelled "COMMUNAL_ID (Zone name)" in the list and on the map.
   const mapZones = useMemo(
     () =>
       zones
         .map((zone) => zoneToMapShape(zone))
-        .filter((zone): zone is MapZoneShape => zone != null),
-    [zones],
+        .filter((zone): zone is MapZoneShape => zone != null)
+        .map((zone) => {
+          if (!communalId) return zone;
+          const zoneName = String(zone.raw.name ?? "").trim();
+          return { ...zone, name: zoneName ? `${communalId} (${zoneName})` : communalId };
+        }),
+    [zones, communalId],
   );
 
   const people = useMemo(() => {
@@ -745,8 +752,8 @@ export function CommunityPage() {
     signedIn && meId != null && communalId != null && detailLoadedFor === communalId;
   const heroLead = communalId
     ? signedIn
-      ? "Creator, members, and zones for this community."
-      : "Creator and zones for this community."
+      ? "Creator, members, and neighbourhoods for this community."
+      : "Creator and neighbourhoods for this community."
     : catalogLoading
       ? "Communities you can look through."
       : "No communities are registered yet.";
@@ -775,7 +782,7 @@ export function CommunityPage() {
               ) : null}
               <div className="community-stat">
                 <span className="community-stat__value">{mapZones.length}</span>
-                <span className="community-stat__label">Zones</span>
+                <span className="community-stat__label">Neighbourhoods</span>
               </div>
             </div>
             {membershipReady ? (
@@ -849,7 +856,7 @@ export function CommunityPage() {
                 <CommunityMap zones={mapZones} members={mapMembers} focus={focus} />
                 <div className="community-map-legend" aria-hidden="true">
                   <span className="community-map-legend__item community-map-legend__item--zone">
-                    Zones
+                    Neighbourhoods
                   </span>
                   {signedIn ? (
                     <>
@@ -917,13 +924,13 @@ export function CommunityPage() {
                 <section className="community-panel" aria-labelledby="community-zones-title">
                   <div className="community-panel__head">
                     <h2 className="community-panel__title" id="community-zones-title">
-                      Zones
+                      Neighbourhoods
                     </h2>
                     <span className="community-panel__count">{mapZones.length}</span>
                   </div>
                   {mapZones.length === 0 ? (
                     <p className="community-panel__empty">
-                      No zones attached to this Communal ID.
+                      No neighbourhoods attached to this Communal ID.
                     </p>
                   ) : (
                     <ul className="community-list" role="list">
