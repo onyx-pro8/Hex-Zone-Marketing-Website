@@ -12,6 +12,7 @@ import { CommunityMap } from "../components/CommunityMap";
 import { PageHero } from "../components/PageHero";
 import {
   joinCommunalId,
+  leaveCommunalId,
   listCommunalIds,
   listCommunalIdsPublic,
   listMembersForCommunalId,
@@ -349,6 +350,7 @@ export function CommunityPage() {
   const [socketOpen, setSocketOpen] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState("");
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [focus, setFocus] = useState<MapFocusTarget | null>(null);
 
   const meId = user?.id != null ? String(user.id) : null;
@@ -744,6 +746,32 @@ export function CommunityPage() {
     }
   }
 
+  async function leaveCommunity() {
+    if (!communalId || leaving) return;
+    const confirmed = window.confirm(
+      `Leave ${communalId}? Its neighbourhoods leave your Zones map and 1 zone slot is freed.`,
+    );
+    if (!confirmed) return;
+    setLeaving(true);
+    setError("");
+    const result = await leaveCommunalId(communalId);
+    setLeaving(false);
+    if (result.error || !result.data) {
+      const message = result.error || "Could not leave this community.";
+      setError(message);
+      toast.error(message, { title: "Could not leave" });
+      return;
+    }
+    const leftId = normalizeCommunalId(communalId);
+    setSessionJoinedIds((current) =>
+      current.filter((value) => normalizeCommunalId(value) !== leftId),
+    );
+    await refreshUser();
+    const members = await listMembersForCommunalId(communalId);
+    if (members.data) setJoinedMembers(withLivePresence(members.data));
+    toast.success(`You left ${communalId}.`);
+  }
+
   const loading = catalogLoading || detailLoading;
   const heroTitle =
     catalogLoading && !communalId
@@ -810,9 +838,20 @@ export function CommunityPage() {
                   Creator
                 </span>
               ) : joinedHere ? (
-                <span className="community-hero-status">
-                  <Check size={16} aria-hidden="true" />
-                  Joined
+                <span className="community-hero-joined">
+                  <span className="community-hero-status">
+                    <Check size={16} aria-hidden="true" />
+                    Joined
+                  </span>
+                  <button
+                    className="btn btn--ghost"
+                    type="button"
+                    disabled={leaving}
+                    title="Leaving frees the zone slot this community uses."
+                    onClick={() => void leaveCommunity()}
+                  >
+                    {leaving ? "Leaving…" : "Leave"}
+                  </button>
                 </span>
               ) : (
                 <button

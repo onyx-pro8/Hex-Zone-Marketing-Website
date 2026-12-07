@@ -138,6 +138,20 @@ export async function joinCommunalId(referenceId: string) {
   });
 }
 
+export type CommunalLeaveResult = {
+  communal_id: string;
+  left: boolean;
+};
+
+/** Leave a joined community, which frees the zone slot it used. */
+export async function leaveCommunalId(referenceId: string) {
+  const id = referenceId.trim().toUpperCase();
+  return request<CommunalLeaveResult>({
+    method: "POST",
+    path: `/zones/communal-ids/${encodeURIComponent(id)}/leave`,
+  });
+}
+
 /** A community the signed-in account joined, with its zones (view-only). */
 export type JoinedCommunity = {
   communal_id: string;

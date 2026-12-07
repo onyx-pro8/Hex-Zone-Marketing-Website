@@ -23,6 +23,7 @@ import { AddressAutocompleteInput } from "../AddressAutocompleteInput";
 import { UniversalAccessKeyModal } from "./UniversalAccessKeyModal";
 import { ZoneDrawMap } from "./ZoneDrawMap";
 import {
+  leaveCommunalId,
   listCommunalIds,
   listJoinedCommunities,
   listZonesForCommunalId,
@@ -201,7 +202,7 @@ function zoneIsViewOnly(zone: SavedZone): boolean {
 }
 
 export function ZonesWorkspace() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const accountType = normalizeAccountType(user?.accountType ?? user?.account_type);
   const isAdmin = String(user?.role ?? "").toLowerCase() === "administrator";
   const canUseCommunal = isAdmin && accountType !== "EXCLUSIVE";
@@ -233,6 +234,7 @@ export function ZonesWorkspace() {
   /** Joined communities: one zone each on the map until opened. */
   const [communities, setCommunities] = useState<JoinedCommunity[]>([]);
   const [openCommunity, setOpenCommunity] = useState<string | null>(null);
+  const [leavingCommunity, setLeavingCommunity] = useState<string | null>(null);
   const [capabilities, setCapabilities] = useState<ZoneCapabilities | null>(null);
   const [areaBudget, setAreaBudget] = useState<ZoneAreaBudget | null>(null);
   const [loading, setLoading] = useState(true);
@@ -407,6 +409,25 @@ export function ZonesWorkspace() {
     setSelectedId(null);
     const whole = communityAsOneShape(community);
     if (whole) setFocus(focusTargetForZone(whole));
+  }
+
+  async function leaveCommunity(community: JoinedCommunity) {
+    const id = community.communal_id;
+    if (leavingCommunity) return;
+    const freed = community.counts_toward_limit ? " and 1 zone slot is freed" : "";
+    if (!window.confirm(`Leave ${id}? Its neighbourhoods leave your Zones map${freed}.`)) return;
+    setLeavingCommunity(id);
+    const result = await leaveCommunalId(id);
+    setLeavingCommunity(null);
+    if (result.error || !result.data) {
+      const message = result.error ?? "Could not leave this community.";
+      setError(message);
+      toast.error(message);
+      return;
+    }
+    if (openCommunity === id) setOpenCommunity(null);
+    toast.success(`You left ${id}.`);
+    await Promise.all([load(), refreshUser()]);
   }
 
   function onZoneClick(shapeId: string) {
@@ -1458,22 +1479,36 @@ export function ZonesWorkspace() {
             <div className="zones-studio__communal">
               <p className="dash-label">Joined communities</p>
               {communities.map((community) => (
-                <button
+                <div
                   key={community.communal_id}
-                  type="button"
-                  className={`community-list__item${openCommunity === community.communal_id ? " is-active" : ""}`}
-                  disabled={community.zone_count <= 0}
-                  onClick={() => {
-                    showCommunity(community.communal_id);
-                    setListOpen(false);
-                  }}
+                  className={`community-list__item zones-studio__row${openCommunity === community.communal_id ? " is-active" : ""}`}
                 >
-                  <span className="community-list__name">{community.communal_id}</span>
-                  <span className="community-list__meta">
-                    {neighbourhoodCount(community.zone_count)} ·{" "}
-                    {community.is_primary_slot ? "Your primary community" : "Counts as 1 zone"}
+                  <button
+                    type="button"
+                    className="zones-studio__select"
+                    disabled={community.zone_count <= 0}
+                    onClick={() => {
+                      showCommunity(community.communal_id);
+                      setListOpen(false);
+                    }}
+                  >
+                    <span className="community-list__name">{community.communal_id}</span>
+                    <span className="community-list__meta">
+                      {neighbourhoodCount(community.zone_count)} ·{" "}
+                      {community.is_primary_slot ? "Your primary community" : "Counts as 1 zone"}
+                    </span>
+                  </button>
+                  <span className="zones-studio__row-actions">
+                    <button
+                      type="button"
+                      className="btn btn--ghost dash-mini dash-danger"
+                      disabled={leavingCommunity != null}
+                      onClick={() => void leaveCommunity(community)}
+                    >
+                      {leavingCommunity === community.communal_id ? "Leaving…" : "Leave"}
+                    </button>
                   </span>
-                </button>
+                </div>
               ))}
             </div>
           ) : null}
