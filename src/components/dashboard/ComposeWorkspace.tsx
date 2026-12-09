@@ -1297,6 +1297,16 @@ export function ComposeWorkspace({
                               ))}
                             </div>
                           ) : null}
+                          {message.link ? (
+                            <a
+                              className="dash-bubble__link"
+                              href={message.link.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {message.link.label}
+                            </a>
+                          ) : null}
                           {showBadge ? (
                             <span className={`dash-bubble__chip is-${tone}`}>
                               {typeLabel(message.type)}

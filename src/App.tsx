@@ -16,6 +16,7 @@ import { QuickAlertsPage } from "./pages/account/QuickAlertsPage";
 import { WelcomeMessagePage } from "./pages/account/WelcomeMessagePage";
 import { ZoneSizePage } from "./pages/account/ZoneSizePage";
 import { CommunityPage } from "./pages/CommunityPage";
+import { ConnectMdtmsPage } from "./pages/ConnectMdtmsPage";
 import { ContactPage } from "./pages/ContactPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DeliveryLogisticsPage } from "./pages/DeliveryLogisticsPage";
@@ -54,6 +55,7 @@ export default function App() {
             <Route path="faq" element={<FaqPage />} />
             <Route path="contact" element={<ContactPage />} />
             <Route path="login" element={<LoginPage />} />
+            <Route path="connect/mdtms" element={<ConnectMdtmsPage />} />
             <Route path="forgot-password" element={<ForgotPasswordPage />} />
             <Route path="register" element={<CreateAccountPage />} />
             <Route path="signup" element={<Navigate to="/register" replace />} />

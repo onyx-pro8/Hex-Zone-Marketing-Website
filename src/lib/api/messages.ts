@@ -155,6 +155,8 @@ export type InboxMessage = {
   body: string;
   subject: string | null;
   images: string[];
+  /** Button shown under the message, e.g. "View product" on an MDTMS listing. */
+  link: { url: string; label: string } | null;
   zoneId: string;
   zoneLabel: string;
   senderId: number | null;
@@ -248,6 +250,39 @@ function extractImages(row: Record<string, unknown>, msg: Record<string, unknown
   return [];
 }
 
+function readObjectField(source: unknown, key: string): Record<string, unknown> | null {
+  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+  const value = (source as Record<string, unknown>)[key];
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** Only plain web links become buttons: never javascript: or other schemes. */
+function extractLink(
+  row: Record<string, unknown>,
+  msg: Record<string, unknown> | null
+): { url: string; label: string } | null {
+  const rawPayload = readObjectField(row, "raw_payload");
+  for (const source of [
+    msg,
+    readObjectField(row, "body_json"),
+    readObjectField(rawPayload, "msg"),
+    readObjectField(row, "metadata") ? readObjectField(readObjectField(row, "metadata"), "msg") : null,
+  ]) {
+    const url = readText(source?.link_url);
+    if (!url) continue;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+    } catch {
+      continue;
+    }
+    return { url, label: readText(source?.link_label).slice(0, 40) || "Open link" };
+  }
+  return null;
+}
+
 function laneForType(type: string): InboxLane | null {
   const upper = type.toUpperCase();
   if (upper === "PERMISSION") return null;
@@ -289,6 +324,7 @@ function normalizeInboxMessage(raw: unknown): InboxMessage | null {
     body: body || (images.length ? "" : subject || ""),
     subject: subject && subject !== body ? subject : null,
     images,
+    link: extractLink(row, msg),
     zoneId: zoneId || zoneLabel,
     zoneLabel,
     senderId,

@@ -5876,6 +5876,23 @@ p {
   gap: 6px;
   min-width: min(220px, 70vw);
 }
+.dash-bubble__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0f7a35;
+  color: #fff;
+  font: 700 13px/1 var(--font-body);
+  text-decoration: none;
+}
+.dash-bubble__link:hover,
+.dash-bubble__link:focus-visible {
+  background: #0b5f29;
+}
 .dash-bubble__photo {
   display: block;
   padding: 0;
@@ -7220,4 +7237,42 @@ p {
   .solution-statement {
     padding: 28px 22px;
   }
+}
+
+/* "Continue to MDTMS" approval page */
+.mdtms-consent {
+  margin: 1.25rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line, rgba(148, 163, 184, 0.35));
+  border-radius: 14px;
+  background: var(--surface-2, rgba(148, 163, 184, 0.08));
+}
+
+.mdtms-consent__title {
+  margin: 0 0 0.35rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.mdtms-consent__list {
+  margin: 0 0 0.9rem;
+  padding-left: 1.2rem;
+  line-height: 1.55;
+  font-size: 0.92rem;
+}
+
+.mdtms-consent__note {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.mdtms-consent__actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.mdtms-consent__back {
+  margin-top: 1rem;
 }
