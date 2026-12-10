@@ -414,8 +414,8 @@ export function ZonesWorkspace() {
   async function leaveCommunity(community: JoinedCommunity) {
     const id = community.communal_id;
     if (leavingCommunity) return;
-    const freed = community.counts_toward_limit ? " and 1 zone slot is freed" : "";
-    if (!window.confirm(`Leave ${id}? Its neighbourhoods leave your Zones map${freed}.`)) return;
+    // Every joined community uses one of the primary zones.
+    if (!window.confirm(`Leave ${id}? Its neighbourhoods leave your Zones map and the primary zone it uses is freed.`)) return;
     setLeavingCommunity(id);
     const result = await leaveCommunalId(id);
     setLeavingCommunity(null);
@@ -445,6 +445,23 @@ export function ZonesWorkspace() {
         ? Math.max(0, capabilities.max_total - capabilities.remaining_total)
         : null;
   const joinedSlots = capabilities?.joined_community_count ?? 0;
+  // A community is made of primary zones, so each joined one is also 1 primary zone.
+  const primaryUsed = capabilities?.primary_slots_used ?? capabilities?.admin_primary_count ?? null;
+  const maxPrimary = capabilities?.max_primary ?? null;
+  const joinedLabel = `${communities.length} joined ${communities.length === 1 ? "community" : "communities"}`;
+  const overTotal =
+    zoneSlotsUsed != null && capabilities?.max_total != null && zoneSlotsUsed > capabilities.max_total;
+  const overPrimary = primaryUsed != null && maxPrimary != null && primaryUsed > maxPrimary;
+  const overLimitSteps: string[] = [];
+  if (overTotal || overPrimary) {
+    if (communities.length > 0) overLimitSteps.push("leave a community");
+    if (overPrimary && canUseCommunal) {
+      // With the total over too, a secondary zone would still use a slot.
+      overLimitSteps.push(overTotal ? "delete a primary zone" : "change a primary zone to secondary");
+    } else if (overTotal) {
+      overLimitSteps.push("delete a zone");
+    }
+  }
 
   const networkCommunal = useMemo(
     () => communalRows.filter((row) => String(row.network_id ?? "").trim() === networkId),
@@ -1172,7 +1189,7 @@ export function ZonesWorkspace() {
                 </button>
               </div>
               <p className="dash-hint">
-                Up to {capabilities?.max_primary ?? 2} primary · {capabilities?.admin_primary_count ?? 0} used · {capabilities?.remaining_total ?? "—"} left
+                Up to {capabilities?.max_primary ?? 2} primary · {primaryUsed ?? 0} used{communities.length > 0 ? ` (incl. ${joinedLabel})` : ""} · {capabilities?.remaining_total ?? "—"} left
               </p>
             </div>
           ) : null}
@@ -1474,6 +1491,17 @@ export function ZonesWorkspace() {
                 : ""}
             </p>
           ) : null}
+          {primaryUsed != null && maxPrimary != null ? (
+            <p className="dash-hint zones-studio__limit">
+              Primary zones: {primaryUsed} of {maxPrimary} used
+              {communities.length > 0 ? ` · includes ${joinedLabel}, 1 primary zone each` : ""}
+            </p>
+          ) : null}
+          {overLimitSteps.length > 0 ? (
+            <p className="dash-hint zones-studio__limit is-error" role="status">
+              Over the limit: {overLimitSteps.join(" or ")}.
+            </p>
+          ) : null}
           {loading ? <p className="community-page__status">Loading zones…</p> : null}
           {communities.length > 0 ? (
             <div className="zones-studio__communal">
@@ -1495,7 +1523,7 @@ export function ZonesWorkspace() {
                     <span className="community-list__name">{community.communal_id}</span>
                     <span className="community-list__meta">
                       {neighbourhoodCount(community.zone_count)} ·{" "}
-                      {community.is_primary_slot ? "Your primary community" : "Counts as 1 zone"}
+                      {community.is_primary_slot ? "Your primary community" : "Counts as 1 primary zone"}
                     </span>
                   </button>
                   <span className="zones-studio__row-actions">

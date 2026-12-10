@@ -155,9 +155,9 @@ export async function leaveCommunalId(referenceId: string) {
 /** A community the signed-in account joined, with its zones (view-only). */
 export type JoinedCommunity = {
   communal_id: string;
-  /** True when it uses one slot of the zone limit. */
+  /** True when it uses one slot of the zone limit. Every joined community is also 1 primary zone. */
   counts_toward_limit: boolean;
-  /** A Solo Individual's first community: their primary, no slot used. */
+  /** A Solo Individual's first community: their primary, no secondary slot used. */
   is_primary_slot?: boolean;
   network_id?: string | null;
   creator_name?: string | null;

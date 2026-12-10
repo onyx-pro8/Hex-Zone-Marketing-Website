@@ -78,6 +78,10 @@ export type ZoneCapabilities = {
   own_zone_count?: number;
   /** Joined communities, 1 zone each, in the same limit. */
   joined_community_count?: number;
+  /** Primary zones in use; each joined community counts as 1 primary zone. */
+  primary_slots_used?: number;
+  /** True when a free primary slot (and zone slot) allows joining one more community. */
+  can_join_community?: boolean;
 };
 
 export type ZoneAreaBudget = {
