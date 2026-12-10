@@ -131,6 +131,15 @@ function neighbourhoodCount(count: number): string {
   return `${count} neighbourhood${count === 1 ? "" : "s"}`;
 }
 
+function countLabel(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Primary zones a joined community counts as: 1 per zone it adds to the Zones list. */
+function communityPrimaryZones(community: JoinedCommunity): number {
+  return community.counts_as_zones ?? 1;
+}
+
 function communityParts(community: JoinedCommunity): MapZoneShape[] {
   return community.zones
     .map((zone) => zoneToMapShape(zone))
@@ -414,8 +423,12 @@ export function ZonesWorkspace() {
   async function leaveCommunity(community: JoinedCommunity) {
     const id = community.communal_id;
     if (leavingCommunity) return;
-    // Every joined community uses one of the primary zones.
-    if (!window.confirm(`Leave ${id}? Its neighbourhoods leave your Zones map and the primary zone it uses is freed.`)) return;
+    const primary = communityPrimaryZones(community);
+    const freed =
+      primary > 0
+        ? ` and the ${countLabel(primary, "primary zone", "primary zones")} it counts as ${primary === 1 ? "is" : "are"} freed`
+        : "";
+    if (!window.confirm(`Leave ${id}? Its neighbourhoods leave your Zones map${freed}.`)) return;
     setLeavingCommunity(id);
     const result = await leaveCommunalId(id);
     setLeavingCommunity(null);
@@ -438,17 +451,20 @@ export function ZonesWorkspace() {
     setSelectedId(shapeId);
   }
 
+  // Joined communities count 1 zone of the total for each zone they add.
+  const joinedZones = capabilities?.joined_zone_count ?? capabilities?.joined_community_count ?? 0;
+  const joinedCommunities = capabilities?.joined_community_count ?? 0;
   const zoneSlotsUsed =
     capabilities?.own_zone_count != null
-      ? capabilities.own_zone_count + (capabilities.joined_community_count ?? 0)
+      ? capabilities.own_zone_count + joinedZones
       : capabilities?.max_total != null && capabilities.remaining_total != null
         ? Math.max(0, capabilities.max_total - capabilities.remaining_total)
         : null;
-  const joinedSlots = capabilities?.joined_community_count ?? 0;
-  // A community is made of primary zones, so each joined one is also 1 primary zone.
+  // Only primary zones carry a Communal ID, so each zone a community adds is 1 primary zone.
   const primaryUsed = capabilities?.primary_slots_used ?? capabilities?.admin_primary_count ?? null;
   const maxPrimary = capabilities?.max_primary ?? null;
-  const joinedLabel = `${communities.length} joined ${communities.length === 1 ? "community" : "communities"}`;
+  const communityPrimary = communities.reduce((sum, row) => sum + communityPrimaryZones(row), 0);
+  const fromCommunities = `${communityPrimary} from ${countLabel(communities.length, "joined community", "joined communities")}`;
   const overTotal =
     zoneSlotsUsed != null && capabilities?.max_total != null && zoneSlotsUsed > capabilities.max_total;
   const overPrimary = primaryUsed != null && maxPrimary != null && primaryUsed > maxPrimary;
@@ -1189,7 +1205,7 @@ export function ZonesWorkspace() {
                 </button>
               </div>
               <p className="dash-hint">
-                Up to {capabilities?.max_primary ?? 2} primary · {primaryUsed ?? 0} used{communities.length > 0 ? ` (incl. ${joinedLabel})` : ""} · {capabilities?.remaining_total ?? "—"} left
+                Up to {capabilities?.max_primary ?? 2} primary · {primaryUsed ?? 0} used{communityPrimary > 0 ? ` (incl. ${fromCommunities})` : ""} · {capabilities?.remaining_total ?? "—"} left
               </p>
             </div>
           ) : null}
@@ -1486,15 +1502,15 @@ export function ZonesWorkspace() {
           {zoneSlotsUsed != null && capabilities?.max_total != null ? (
             <p className="dash-hint zones-studio__limit">
               Zone limit: {zoneSlotsUsed} of {capabilities.max_total} used
-              {joinedSlots > 0
-                ? ` · includes ${joinedSlots} joined ${joinedSlots === 1 ? "community" : "communities"}, 1 zone each`
+              {joinedZones > 0
+                ? ` · includes ${countLabel(joinedZones, "zone", "zones")} from ${countLabel(joinedCommunities, "joined community", "joined communities")}`
                 : ""}
             </p>
           ) : null}
           {primaryUsed != null && maxPrimary != null ? (
             <p className="dash-hint zones-studio__limit">
               Primary zones: {primaryUsed} of {maxPrimary} used
-              {communities.length > 0 ? ` · includes ${joinedLabel}, 1 primary zone each` : ""}
+              {communityPrimary > 0 ? ` · includes ${fromCommunities}, 1 for each zone they add` : ""}
             </p>
           ) : null}
           {overLimitSteps.length > 0 ? (
@@ -1514,7 +1530,7 @@ export function ZonesWorkspace() {
                   <button
                     type="button"
                     className="zones-studio__select"
-                    disabled={community.zone_count <= 0}
+                    disabled={community.zones.length <= 0}
                     onClick={() => {
                       showCommunity(community.communal_id);
                       setListOpen(false);
@@ -1523,7 +1539,11 @@ export function ZonesWorkspace() {
                     <span className="community-list__name">{community.communal_id}</span>
                     <span className="community-list__meta">
                       {neighbourhoodCount(community.zone_count)} ·{" "}
-                      {community.is_primary_slot ? "Your primary community" : "Counts as 1 primary zone"}
+                      {community.is_primary_slot
+                        ? "Your primary community"
+                        : communityPrimaryZones(community) > 0
+                          ? `Counts as ${countLabel(communityPrimaryZones(community), "primary zone", "primary zones")}`
+                          : "Already on your Zones list"}
                     </span>
                   </button>
                   <span className="zones-studio__row-actions">

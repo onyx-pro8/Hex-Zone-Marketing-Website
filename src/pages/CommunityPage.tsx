@@ -749,7 +749,7 @@ export function CommunityPage() {
   async function leaveCommunity() {
     if (!communalId || leaving) return;
     const confirmed = window.confirm(
-      `Leave ${communalId}? Its neighbourhoods leave your Zones map and the primary zone it uses is freed.`,
+      `Leave ${communalId}? Its neighbourhoods leave your Zones map and the primary zones it counts as are freed.`,
     );
     if (!confirmed) return;
     setLeaving(true);
@@ -847,7 +847,7 @@ export function CommunityPage() {
                     className="btn btn--ghost"
                     type="button"
                     disabled={leaving}
-                    title="Leaving frees the primary zone this community uses."
+                    title="Leaving frees the primary zones this community counts as."
                     onClick={() => void leaveCommunity()}
                   >
                     {leaving ? "Leaving…" : "Leave"}
@@ -858,7 +858,7 @@ export function CommunityPage() {
                   className="btn btn--outline"
                   type="button"
                   disabled={joining}
-                  title="A joined community counts as 1 primary zone toward your zone limit."
+                  title="Each zone of a community you join counts as 1 primary zone toward your zone limit, unless it is already on your Zones list."
                   onClick={() => void joinCommunity()}
                 >
                   {joining ? "Joining…" : "Join community"}
