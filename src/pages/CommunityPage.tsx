@@ -102,6 +102,19 @@ function readStoredWelcome(userId: string | null, communalId: string | null): st
   }
 }
 
+/** How long the community welcome stays on screen before it closes by itself. */
+const WELCOME_AUTO_CLOSE_MS = 12000;
+
+/** A closed welcome does not come back until the community is joined again. */
+function markWelcomeClosed(userId: string | null, communalId: string | null): void {
+  if (!userId || !communalId) return;
+  try {
+    localStorage.setItem(welcomeStorageKey(userId, communalId), "dismissed");
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
 /** Leaving a community forgets its welcome, so joining it again starts fresh. */
 function forgetStoredWelcome(userId: string | null, communalId: string | null): void {
   if (!userId || !communalId) return;
@@ -707,13 +720,7 @@ export function CommunityPage() {
   }
 
   function dismissWelcome() {
-    if (meId && communalId) {
-      try {
-        localStorage.setItem(welcomeStorageKey(meId, communalId), "dismissed");
-      } catch {
-        /* ignore storage failures */
-      }
-    }
+    markWelcomeClosed(meId, communalId);
     setWelcomeMessage("");
   }
 
@@ -800,6 +807,15 @@ export function CommunityPage() {
   // The welcome shows only while you belong to the community, so leaving it
   // anywhere (here or on the Zones page) takes the welcome away.
   const showWelcome = Boolean(welcomeMessage) && joinedHere;
+  // After 12 seconds on screen the welcome closes itself, the same as its X.
+  useEffect(() => {
+    if (!showWelcome) return;
+    const timer = window.setTimeout(() => {
+      markWelcomeClosed(meId, communalId);
+      setWelcomeMessage("");
+    }, WELCOME_AUTO_CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [showWelcome, welcomeMessage, meId, communalId]);
   // Join / Joined / Creator stays hidden until the profile and this community's
   // zones and members have loaded, so it does not flash the wrong state.
   const membershipReady =
