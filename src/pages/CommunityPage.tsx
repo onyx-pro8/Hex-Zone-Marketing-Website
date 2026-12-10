@@ -804,10 +804,11 @@ export function CommunityPage() {
     Boolean(communalId) &&
     (joinedIds.has(normalizeCommunalId(communalId)) ||
       people.some((person) => person.id === meId));
-  // The welcome shows only while you belong to the community, so leaving it
-  // anywhere (here or on the Zones page) takes the welcome away.
+  // The welcome message shows only while you belong to the community, so
+  // leaving it anywhere (here or on the Zones page) takes the message away.
   const showWelcome = Boolean(welcomeMessage) && joinedHere;
-  // After 12 seconds on screen the welcome closes itself, the same as its X.
+  // After 12 seconds on screen the welcome message closes itself, the same as
+  // its X. The "Welcome" heading above it stays.
   useEffect(() => {
     if (!showWelcome) return;
     const timer = window.setTimeout(() => {
@@ -903,19 +904,23 @@ export function CommunityPage() {
 
       <section className="page-section page-section--tint" aria-label="Community workspace">
         <div className="container community-page">
-        {showWelcome ? (
-          <div className="community-welcome" role="status">
-            <p>{welcomeMessage}</p>
-            <button
-              type="button"
-              className="community-welcome__close"
-              aria-label="Dismiss welcome"
-              onClick={dismissWelcome}
-            >
-              <X size={18} />
-            </button>
-          </div>
-        ) : null}
+        {/* "Welcome" always stays; only the message under it closes. */}
+        <div className="community-welcome-block">
+          <h2 className="community-welcome-block__title">Welcome</h2>
+          {showWelcome ? (
+            <div className="community-welcome" role="status">
+              <p>{welcomeMessage}</p>
+              <button
+                type="button"
+                className="community-welcome__close"
+                aria-label="Dismiss welcome"
+                onClick={dismissWelcome}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          ) : null}
+        </div>
         {!communalId && (authLoading || loading) ? (
           <p className="community-page__status">Loading community…</p>
         ) : null}
