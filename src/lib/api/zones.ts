@@ -76,8 +76,14 @@ export type ZoneCapabilities = {
   can_create_secondary?: boolean;
   /** Zones the user created that count toward the limit. */
   own_zone_count?: number;
-  /** Joined communities, 1 zone each, in the same limit. */
+  /** Joined communities in the same limit. */
   joined_community_count?: number;
+  /** Zones those communities count as: 1 per zone each adds to the user's view. */
+  joined_zone_count?: number;
+  /** Primary zones in use; each zone of a joined community counts as 1 primary zone. */
+  primary_slots_used?: number;
+  /** Primary zones still free. */
+  remaining_primary?: number;
 };
 
 export type ZoneAreaBudget = {

@@ -4878,6 +4878,18 @@ p {
   gap: 8px;
   font: 500 14px/1.4 var(--font-body);
 }
+/* "Welcome" heading at the top of the community page, always shown, with the
+   welcome message under it after a join */
+.community-welcome-block {
+  display: grid;
+  gap: 12px;
+}
+.community-welcome-block__title {
+  margin: 0;
+  font: 800 clamp(26px, 1.6rem + 1vw, 36px)/1.15 var(--font-display);
+  letter-spacing: -0.025em;
+  color: var(--ink-900);
+}
 .community-welcome {
   display: flex;
   align-items: flex-start;

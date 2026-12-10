@@ -102,12 +102,26 @@ function readStoredWelcome(userId: string | null, communalId: string | null): st
   }
 }
 
-function welcomeWasDismissed(userId: string | null, communalId: string | null): boolean {
-  if (!userId || !communalId) return false;
+/** How long the community welcome stays on screen before it closes by itself. */
+const WELCOME_AUTO_CLOSE_MS = 12000;
+
+/** A closed welcome does not come back until the community is joined again. */
+function markWelcomeClosed(userId: string | null, communalId: string | null): void {
+  if (!userId || !communalId) return;
   try {
-    return localStorage.getItem(welcomeStorageKey(userId, communalId)) === "dismissed";
+    localStorage.setItem(welcomeStorageKey(userId, communalId), "dismissed");
   } catch {
-    return false;
+    /* ignore storage failures */
+  }
+}
+
+/** Leaving a community forgets its welcome, so joining it again starts fresh. */
+function forgetStoredWelcome(userId: string | null, communalId: string | null): void {
+  if (!userId || !communalId) return;
+  try {
+    localStorage.removeItem(welcomeStorageKey(userId, communalId));
+  } catch {
+    /* ignore storage failures */
   }
 }
 
@@ -706,13 +720,7 @@ export function CommunityPage() {
   }
 
   function dismissWelcome() {
-    if (meId && communalId) {
-      try {
-        localStorage.setItem(welcomeStorageKey(meId, communalId), "dismissed");
-      } catch {
-        /* ignore storage failures */
-      }
-    }
+    markWelcomeClosed(meId, communalId);
     setWelcomeMessage("");
   }
 
@@ -735,7 +743,9 @@ export function CommunityPage() {
     const joined = await listMembersForCommunalId(communalId);
     if (joined.data) setJoinedMembers(withLivePresence(joined.data));
     const welcome = (result.data.welcome_message || "").trim();
-    if (!result.data.already_joined && welcome && meId && !welcomeWasDismissed(meId, communalId)) {
+    // The server sends a welcome for every new join, including joining again
+    // after leaving, so it is shown even when an earlier one was closed.
+    if (!result.data.already_joined && welcome && meId) {
       try {
         localStorage.setItem(welcomeStorageKey(meId, communalId), welcome);
       } catch {
@@ -749,7 +759,7 @@ export function CommunityPage() {
   async function leaveCommunity() {
     if (!communalId || leaving) return;
     const confirmed = window.confirm(
-      `Leave ${communalId}? Its neighbourhoods leave your Zones map and 1 zone slot is freed.`,
+      `Leave ${communalId}? Its neighbourhoods leave your Zones map and the primary zones it counts as are freed.`,
     );
     if (!confirmed) return;
     setLeaving(true);
@@ -763,6 +773,8 @@ export function CommunityPage() {
       return;
     }
     const leftId = normalizeCommunalId(communalId);
+    forgetStoredWelcome(meId, leftId);
+    setWelcomeMessage("");
     setSessionJoinedIds((current) =>
       current.filter((value) => normalizeCommunalId(value) !== leftId),
     );
@@ -792,6 +804,19 @@ export function CommunityPage() {
     Boolean(communalId) &&
     (joinedIds.has(normalizeCommunalId(communalId)) ||
       people.some((person) => person.id === meId));
+  // The welcome message shows only while you belong to the community, so
+  // leaving it anywhere (here or on the Zones page) takes the message away.
+  const showWelcome = Boolean(welcomeMessage) && joinedHere;
+  // After 12 seconds on screen the welcome message closes itself, the same as
+  // its X. The "Welcome" heading above it stays.
+  useEffect(() => {
+    if (!showWelcome) return;
+    const timer = window.setTimeout(() => {
+      markWelcomeClosed(meId, communalId);
+      setWelcomeMessage("");
+    }, WELCOME_AUTO_CLOSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [showWelcome, welcomeMessage, meId, communalId]);
   // Join / Joined / Creator stays hidden until the profile and this community's
   // zones and members have loaded, so it does not flash the wrong state.
   const membershipReady =
@@ -847,7 +872,7 @@ export function CommunityPage() {
                     className="btn btn--ghost"
                     type="button"
                     disabled={leaving}
-                    title="Leaving frees the zone slot this community uses."
+                    title="Leaving frees the primary zones this community counts as."
                     onClick={() => void leaveCommunity()}
                   >
                     {leaving ? "Leaving…" : "Leave"}
@@ -858,7 +883,7 @@ export function CommunityPage() {
                   className="btn btn--outline"
                   type="button"
                   disabled={joining}
-                  title="A joined community counts as 1 zone toward your zone limit."
+                  title="Each zone of a community you join counts as 1 primary zone toward your zone limit, unless it is already on your Zones list."
                   onClick={() => void joinCommunity()}
                 >
                   {joining ? "Joining…" : "Join community"}
@@ -879,19 +904,23 @@ export function CommunityPage() {
 
       <section className="page-section page-section--tint" aria-label="Community workspace">
         <div className="container community-page">
-        {welcomeMessage ? (
-          <div className="community-welcome" role="status">
-            <p>{welcomeMessage}</p>
-            <button
-              type="button"
-              className="community-welcome__close"
-              aria-label="Dismiss welcome"
-              onClick={dismissWelcome}
-            >
-              <X size={18} />
-            </button>
-          </div>
-        ) : null}
+        {/* "Welcome" always stays; only the message under it closes. */}
+        <div className="community-welcome-block">
+          <h2 className="community-welcome-block__title">Welcome</h2>
+          {showWelcome ? (
+            <div className="community-welcome" role="status">
+              <p>{welcomeMessage}</p>
+              <button
+                type="button"
+                className="community-welcome__close"
+                aria-label="Dismiss welcome"
+                onClick={dismissWelcome}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          ) : null}
+        </div>
         {!communalId && (authLoading || loading) ? (
           <p className="community-page__status">Loading community…</p>
         ) : null}
