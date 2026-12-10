@@ -265,6 +265,7 @@ function extractLink(
 ): { url: string; label: string } | null {
   const rawPayload = readObjectField(row, "raw_payload");
   for (const source of [
+    row, // the message list sends link_url / link_label as top-level fields
     msg,
     readObjectField(row, "body_json"),
     readObjectField(rawPayload, "msg"),
