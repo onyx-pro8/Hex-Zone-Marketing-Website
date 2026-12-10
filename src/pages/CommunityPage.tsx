@@ -102,12 +102,13 @@ function readStoredWelcome(userId: string | null, communalId: string | null): st
   }
 }
 
-function welcomeWasDismissed(userId: string | null, communalId: string | null): boolean {
-  if (!userId || !communalId) return false;
+/** Leaving a community forgets its welcome, so joining it again starts fresh. */
+function forgetStoredWelcome(userId: string | null, communalId: string | null): void {
+  if (!userId || !communalId) return;
   try {
-    return localStorage.getItem(welcomeStorageKey(userId, communalId)) === "dismissed";
+    localStorage.removeItem(welcomeStorageKey(userId, communalId));
   } catch {
-    return false;
+    /* ignore storage failures */
   }
 }
 
@@ -735,7 +736,9 @@ export function CommunityPage() {
     const joined = await listMembersForCommunalId(communalId);
     if (joined.data) setJoinedMembers(withLivePresence(joined.data));
     const welcome = (result.data.welcome_message || "").trim();
-    if (!result.data.already_joined && welcome && meId && !welcomeWasDismissed(meId, communalId)) {
+    // The server sends a welcome for every new join, including joining again
+    // after leaving, so it is shown even when an earlier one was closed.
+    if (!result.data.already_joined && welcome && meId) {
       try {
         localStorage.setItem(welcomeStorageKey(meId, communalId), welcome);
       } catch {
@@ -763,6 +766,8 @@ export function CommunityPage() {
       return;
     }
     const leftId = normalizeCommunalId(communalId);
+    forgetStoredWelcome(meId, leftId);
+    setWelcomeMessage("");
     setSessionJoinedIds((current) =>
       current.filter((value) => normalizeCommunalId(value) !== leftId),
     );
@@ -792,6 +797,9 @@ export function CommunityPage() {
     Boolean(communalId) &&
     (joinedIds.has(normalizeCommunalId(communalId)) ||
       people.some((person) => person.id === meId));
+  // The welcome shows only while you belong to the community, so leaving it
+  // anywhere (here or on the Zones page) takes the welcome away.
+  const showWelcome = Boolean(welcomeMessage) && joinedHere;
   // Join / Joined / Creator stays hidden until the profile and this community's
   // zones and members have loaded, so it does not flash the wrong state.
   const membershipReady =
@@ -879,7 +887,7 @@ export function CommunityPage() {
 
       <section className="page-section page-section--tint" aria-label="Community workspace">
         <div className="container community-page">
-        {welcomeMessage ? (
+        {showWelcome ? (
           <div className="community-welcome" role="status">
             <p>{welcomeMessage}</p>
             <button
