@@ -120,7 +120,7 @@ export function ConnectMdtmsPage() {
             <button className="btn btn--primary" type="button" onClick={handleApprove} disabled={submitting}>
               {submitting ? "Continuing…" : "Continue to MDTMS"}
             </button>
-            <button className="btn btn--ghost" type="button" onClick={handleCancel} disabled={submitting}>
+            <button className="btn btn--outline" type="button" onClick={handleCancel} disabled={submitting}>
               Cancel
             </button>
           </div>
