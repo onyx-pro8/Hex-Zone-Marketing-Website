@@ -11,6 +11,7 @@ import { useAuth } from "../auth/useAuth";
 import { CommunityMap } from "../components/CommunityMap";
 import { PageHero } from "../components/PageHero";
 import {
+  getCommunalWelcome,
   joinCommunalId,
   leaveCommunalId,
   listCommunalIds,
@@ -102,14 +103,10 @@ function readStoredWelcome(userId: string | null, communalId: string | null): st
   }
 }
 
-/** How long the community welcome stays on screen before it closes by itself. */
-const WELCOME_AUTO_CLOSE_MS = 12000;
-
-/** A closed welcome does not come back until the community is joined again. */
-function markWelcomeClosed(userId: string | null, communalId: string | null): void {
+function storeWelcome(userId: string | null, communalId: string | null, welcome: string): void {
   if (!userId || !communalId) return;
   try {
-    localStorage.setItem(welcomeStorageKey(userId, communalId), "dismissed");
+    localStorage.setItem(welcomeStorageKey(userId, communalId), welcome);
   } catch {
     /* ignore storage failures */
   }
@@ -363,6 +360,8 @@ export function CommunityPage() {
   const [socketEpoch, setSocketEpoch] = useState(0);
   const [socketOpen, setSocketOpen] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState("");
+  // The community whose welcome was closed with its X; picking a community shows it again.
+  const [welcomeClosedFor, setWelcomeClosedFor] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [focus, setFocus] = useState<MapFocusTarget | null>(null);
@@ -567,6 +566,7 @@ export function CommunityPage() {
 
   useEffect(() => {
     setWelcomeMessage(readStoredWelcome(meId, communalId));
+    setWelcomeClosedFor(null);
   }, [meId, communalId]);
 
   // Publish this browser's GPS so presence/location stay fresh while viewing.
@@ -720,8 +720,7 @@ export function CommunityPage() {
   }
 
   function dismissWelcome() {
-    markWelcomeClosed(meId, communalId);
-    setWelcomeMessage("");
+    setWelcomeClosedFor(communalId);
   }
 
   async function joinCommunity() {
@@ -746,12 +745,9 @@ export function CommunityPage() {
     // The server sends a welcome for every new join, including joining again
     // after leaving, so it is shown even when an earlier one was closed.
     if (!result.data.already_joined && welcome && meId) {
-      try {
-        localStorage.setItem(welcomeStorageKey(meId, communalId), welcome);
-      } catch {
-        /* ignore storage failures */
-      }
+      storeWelcome(meId, communalId, welcome);
       setWelcomeMessage(welcome);
+      setWelcomeClosedFor(null);
       toast.success(welcome, { title: "Welcome", duration: 4500 });
     }
   }
@@ -806,17 +802,24 @@ export function CommunityPage() {
       people.some((person) => person.id === meId));
   // The welcome message shows only while you belong to the community, so
   // leaving it anywhere (here or on the Zones page) takes the message away.
-  const showWelcome = Boolean(welcomeMessage) && joinedHere;
-  // After 12 seconds on screen the welcome message closes itself, the same as
-  // its X. The "Welcome" heading above it stays.
+  // It stays on screen until its X is clicked, and comes back each time the
+  // community is picked again.
+  const showWelcome = Boolean(welcomeMessage) && joinedHere && welcomeClosedFor !== communalId;
+  // The message saved in this browser shows at once; the server's copy also
+  // covers a community joined on another device or in the app.
   useEffect(() => {
-    if (!showWelcome) return;
-    const timer = window.setTimeout(() => {
-      markWelcomeClosed(meId, communalId);
-      setWelcomeMessage("");
-    }, WELCOME_AUTO_CLOSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [showWelcome, welcomeMessage, meId, communalId]);
+    if (!signedIn || !joinedHere || !communalId || !meId) return;
+    let cancelled = false;
+    void getCommunalWelcome(communalId).then((result) => {
+      const welcome = (result.data?.welcome_message || "").trim();
+      if (cancelled || !welcome) return;
+      storeWelcome(meId, communalId, welcome);
+      setWelcomeMessage(welcome);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn, joinedHere, communalId, meId]);
   // Join / Joined / Creator stays hidden until the profile and this community's
   // zones and members have loaded, so it does not flash the wrong state.
   const membershipReady =

@@ -138,6 +138,21 @@ export async function joinCommunalId(referenceId: string) {
   });
 }
 
+export type CommunalWelcome = {
+  communal_id: string;
+  joined: boolean;
+  welcome_message?: string | null;
+};
+
+/** The welcome message of a community the signed-in account joined (null when it has not). */
+export async function getCommunalWelcome(referenceId: string) {
+  const id = referenceId.trim().toUpperCase();
+  return request<CommunalWelcome>({
+    method: "GET",
+    path: `/zones/communal-ids/${encodeURIComponent(id)}/welcome`,
+  });
+}
+
 export type CommunalLeaveResult = {
   communal_id: string;
   left: boolean;
